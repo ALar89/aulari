@@ -267,7 +267,22 @@ class HomeFrame(ttk.Frame):
         self._worker.start(self._app.list_courses, self._courses_loaded, self._task_failed)
 
     def _courses_loaded(self, choices: object) -> None:
-        """Main thread: show one checkbox per course."""
+        """Main thread: show the courses, say if some are new, then load the deadlines."""
+        self._show_courses(choices)
+        new_courses = [choice for choice in self._choices if choice.is_new]
+        self._status.set(text("courses_new") if new_courses else "")
+        if not self._choices:
+            self._status.set(text("courses_none"))
+        self._load_deadlines()
+
+    def _courses_reloaded(self, choices: object) -> None:
+        """Main thread: after a sync, show the courses again (now with their folder
+        buttons) without replacing the sync summary, then load the deadlines."""
+        self._show_courses(choices)
+        self._load_deadlines()
+
+    def _show_courses(self, choices: object) -> None:
+        """Main thread: show one checkbox per course, with folder buttons once synced."""
         self._choices = list(choices)
         for child in self._courses.winfo_children():
             child.destroy()
@@ -296,11 +311,6 @@ class HomeFrame(ttk.Frame):
                     text=text("alias_button", alias=choice.alias),
                     command=functools.partial(self._ask_alias, choice),
                 ).pack(side="right", padx=(0, PADDING // 2))
-        new_courses = [choice for choice in self._choices if choice.is_new]
-        self._status.set(text("courses_new") if new_courses else "")
-        if not self._choices:
-            self._status.set(text("courses_none"))
-        self._load_deadlines()
 
     # --- upcoming deadlines (RF15) -------------------------------------
 
@@ -539,7 +549,12 @@ class HomeFrame(ttk.Frame):
             if result.summary.invalid_token:
                 self._session_expired()
             else:
-                self._load_deadlines()
+                # A course synced for the first time now has a folder: reload the
+                # list so that its 'Folder' and 'Open' buttons appear.
+                self._set_busy(True)
+                self._worker.start(
+                    self._app.list_courses, self._courses_reloaded, self._task_failed
+                )
                 if result.announcements and messagebox.askyesno(
                     text("app_title"),
                     text("announcements_notice", count=len(result.announcements)),

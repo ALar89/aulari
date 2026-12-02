@@ -115,7 +115,7 @@ Verificado en el código fuente de Moodle 4.5 (ver §10):
 - **Eliminado u oculto en Moodle:** nunca se borra en local; estado `removed_in_moodle`.
 - **Atomicidad:** descargar a `<destino>\.aulari-tmp\` (mismo volumen), comprobar tamaño, mover con creación exclusiva y después confirmar en el registro. Al arrancar, un archivo en la ruta esperada sin registro y con el mismo tamaño se adopta.
 - **Archivos solo en la nube** (placeholders de Proton u OneDrive): la app solo comprueba si existen; nunca lee su contenido.
-- **Bloqueo:** un archivo de bloqueo impide dos instancias a la vez. Un archivo abierto por otro programa es un error de ese archivo y se reintenta en la próxima sincronización.
+- **Bloqueo:** un archivo de bloqueo impide dos instancias a la vez. Guarda el PID: si ese proceso ya no existe (bloqueo abandonado, por ejemplo al apagar el equipo en mitad de una sincronización automática; pasó el 2026-11-26 y paró las sincronizaciones durante días), se borra y se continúa. Ante la duda (sin permiso para ver el proceso, contenido ilegible) se respeta. La sincronización automática avisa también si un sitio no se ha podido sincronizar (D7); un archivo suelto que falla no abre aviso. Un archivo abierto por otro programa es un error de ese archivo y se reintenta en la próxima sincronización.
 - **Equipo propietario (D2):** `<destino>\.aulari\owner.json` con el ID de la máquina. Otra instancia que lo encuentre se niega a sincronizar y ofrece "tomar el relevo".
 
 ## 7. API de Moodle

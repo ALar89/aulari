@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from xml.etree import ElementTree
 
-from aulari import background, scheduler
+from aulari import background, scheduler, sync
 from aulari.app import AppError, CampusApp, SiteSyncResult, SyncResult
 from aulari.background import BackgroundOutcome
 from aulari.config import Settings
@@ -173,6 +173,24 @@ class BackgroundTests(unittest.TestCase):
         self.assertFalse(outcome.worth_notifying())
         self.assertEqual((app.synced, background.load_last_run(app.app_dir)), (1, 5 * DAY))
         self.assertFalse(background.run_background(app, now=5 * DAY + 60).ran)
+
+    def test_failed_site_is_worth_a_notice(self) -> None:
+        """A site that could not be synced at all is reported, not kept silent."""
+        error = sync.SyncLockedError("locked")
+        results = [SiteSyncResult("https://x.test/2026-27", error=error)]
+        outcome = background.summarize(results)
+        self.assertEqual(outcome.failed_sites, [("https://x.test/2026-27", error)])
+        self.assertTrue(outcome.worth_notifying())
+        message = notice_text(outcome)
+        self.assertIn(
+            text("notice_site_failed", site="2026-27", error=text("error_locked_short")), message
+        )
+
+    def test_failed_file_alone_is_not_worth_a_notice(self) -> None:
+        """One file that failed (the next run retries it) does not open a notice."""
+        summary = SyncSummary(errors=["x.pdf: reset"])
+        results = [SiteSyncResult("https://x.test/2026-27", SyncResult(summary))]
+        self.assertFalse(background.summarize(results).worth_notifying())
 
 
 class StateFileTests(unittest.TestCase):

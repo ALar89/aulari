@@ -160,5 +160,6 @@
   "notice_new_versions": "{count} new versions",
   "notice_announcements": "{count} new announcements",
   "notice_session_expired": "The session of year {site} has expired: open Aulari and log in.",
+  "notice_site_failed": "Could not sync {site}: {error}",
   "notice_open_app": "Open Aulari"
 }

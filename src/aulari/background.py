@@ -38,11 +38,21 @@ class BackgroundOutcome:
     announcements: int = 0
     expired_sites: list[str] = field(default_factory=list)
     errors: int = 0
+    # Sites that could not be synced at all, with the error (not a failed file).
+    failed_sites: list[tuple[str, Exception]] = field(default_factory=list)
 
     def worth_notifying(self) -> bool:
-        """Return True if the user should see a notice."""
+        """Return True if the user should see a notice.
+
+        A site that could not be synced counts too: until 2026-12-02 such a
+        failure was silent, and an abandoned lock stopped syncing for days.
+        """
         result = bool(
-            self.new_files or self.new_versions or self.announcements or self.expired_sites
+            self.new_files
+            or self.new_versions
+            or self.announcements
+            or self.expired_sites
+            or self.failed_sites
         )
         return result
 
@@ -99,6 +109,7 @@ def summarize(results: list[SiteSyncResult]) -> BackgroundOutcome:
             outcome.errors = outcome.errors + len(item.result.summary.errors)
         if item.error is not None and not _session_expired(item):
             outcome.errors = outcome.errors + 1
+            outcome.failed_sites.append((item.site_url, item.error))
         if _session_expired(item):
             outcome.expired_sites.append(item.site_url)
     return outcome

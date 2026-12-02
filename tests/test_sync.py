@@ -294,6 +294,26 @@ class RobustnessTests(SyncTestCase):
         with sync.SyncLock(self.destination), self.assertRaises(SyncLockedError):
             self.run_sync()
 
+    def test_abandoned_lock_is_replaced(self) -> None:
+        """A lock left by a process that no longer exists does not stop the sync."""
+        lock = self.destination / sync.CONTROL_DIR_NAME / sync.LOCK_NAME
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lock.write_text("4294967294", encoding="ascii")  # no such process
+        self.assertFalse(sync.process_alive(4294967294))
+        summary = self.run_sync()
+        self.assertGreater(summary.new, 0)
+        self.assertFalse(lock.exists())
+
+    def test_live_or_unreadable_lock_is_kept(self) -> None:
+        """A lock of a running process, or one that is not a process id, is respected."""
+        lock = self.destination / sync.CONTROL_DIR_NAME / sync.LOCK_NAME
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        for content in (str(os.getpid()), "not a pid"):
+            lock.write_text(content, encoding="ascii")
+            with self.assertRaises(SyncLockedError, msg=content):
+                self.run_sync()
+            self.assertTrue(lock.exists())
+
     def test_other_machine_is_refused_until_take_over(self) -> None:
         """Another owner blocks the sync until this machine takes over (D2)."""
         sync.take_over_ownership(self.destination, "machine-b")

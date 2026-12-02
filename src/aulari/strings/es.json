@@ -160,5 +160,6 @@
   "notice_new_versions": "{count} versiones nuevas",
   "notice_announcements": "{count} avisos nuevos",
   "notice_session_expired": "La sesión del curso {site} ha caducado: abre Aulari e inicia sesión.",
+  "notice_site_failed": "No se ha podido sincronizar {site}: {error}",
   "notice_open_app": "Abrir Aulari"
 }

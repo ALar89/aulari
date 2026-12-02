@@ -174,5 +174,8 @@ def notice_text(outcome: BackgroundOutcome) -> str:
     for site_url in outcome.expired_sites:
         label = site_label(site_url)
         lines.append(text("notice_session_expired", site=label))
+    for site_url, error in outcome.failed_sites:
+        label = site_label(site_url)
+        lines.append(text("notice_site_failed", site=label, error=error_message(error)))
     result = redact(NEWLINE.join(lines))
     return result

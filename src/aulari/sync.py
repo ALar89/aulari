@@ -14,10 +14,12 @@ An error in one file or course does not stop the others; an expired token
 Progress is reported through a callback, so the core never imports tkinter.
 """
 
+import ctypes
 import json
 import logging
 import os
 import socket
+import sys
 import threading
 import uuid
 from collections.abc import Callable
@@ -43,6 +45,10 @@ LOCK_NAME = "sync.lock"
 OWNER_NAME = "owner.json"
 MACHINE_ID_NAME = "machine_id"
 UNKNOWN_SHA256 = ""  # adopted files are never read, so their hash is unknown
+# Windows API values used to check whether a process still exists.
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+STILL_ACTIVE = 259
+ERROR_ACCESS_DENIED = 5
 
 logger = logging.getLogger(__name__)
 
@@ -209,19 +215,68 @@ def check_owner(destination: Path, machine_id: str) -> None:
         raise NotOwnerError(str(owner.get("hostname", "?")))
 
 
+def process_alive(pid: int) -> bool:
+    """Return True if a process with this id exists (on this computer).
+
+    When in doubt (for example, no permission to look at it) it is treated as
+    alive, so a lock that may be in use is never removed.
+    """
+    result = True
+    if sys.platform == "win32":
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if handle:
+            code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                result = code.value == STILL_ACTIVE
+            kernel32.CloseHandle(handle)
+        else:
+            result = kernel32.GetLastError() == ERROR_ACCESS_DENIED
+    else:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError, OverflowError:  # no such process, or not a valid id
+            result = False
+        except PermissionError:
+            result = True
+    return result
+
+
+def lock_is_abandoned(path: Path) -> bool:
+    """Return True if the lock file names a process that no longer exists.
+
+    A lock left by a sync that was killed (the computer shut down in the
+    middle of an automatic sync, verified on 2026-12-02) would otherwise
+    stop every later sync. An unreadable lock is not considered abandoned.
+    """
+    result = False
+    try:
+        content = path.read_text(encoding="ascii").strip()
+        result = content.isdigit() and not process_alive(int(content))
+    except (OSError, UnicodeDecodeError) as error:
+        logger.warning("Could not read the lock file: %s", error)
+    return result
+
+
 class SyncLock:
-    """Lock file that prevents two syncs on the same destination at once."""
+    """Lock file that prevents two syncs on the same destination at once.
+
+    A lock whose process no longer exists (abandoned) is removed and taken.
+    """
 
     def __init__(self, destination: Path) -> None:
         """Remember where the lock file goes."""
         self._path = destination / CONTROL_DIR_NAME / LOCK_NAME
 
     def __enter__(self) -> Self:
-        """Create the lock file exclusively.
+        """Create the lock file exclusively, replacing an abandoned one.
 
-        Raises: SyncLockedError if it already exists.
+        Raises: SyncLockedError if another sync holds it.
         """
         _ensure_control_dir(self._path.parent.parent)
+        if self._path.exists() and lock_is_abandoned(self._path):
+            logger.warning("Removing an abandoned lock file: %s", self._path)
+            self._path.unlink(missing_ok=True)
         try:
             with self._path.open("x", encoding="ascii") as lock_file:
                 lock_file.write(str(os.getpid()))

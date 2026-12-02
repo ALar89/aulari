@@ -111,7 +111,8 @@ class FakeApp:
         return self.settings.campus_subfolder
 
     def list_courses(self) -> list[CourseChoice]:
-        """Return the two test courses."""
+        """Return the two test courses and count the calls."""
+        self.list_calls = getattr(self, "list_calls", 0) + 1
         return list(CHOICES)
 
     def upcoming_deadlines(self, courses: list[CourseChoice]) -> list[Deadline]:
@@ -178,7 +179,11 @@ class HomeFrameSmokeTests(unittest.TestCase):
         self.frame._sync()
         self.pump_until(lambda: text("summary_new", count=1) in self.frame._status.get())
         self.assertIn(text("summary_new", count=1), self.frame._status.get())
-        self.pump_until(lambda: "Entrega P1" in self.frame._deadlines.get())
+        # After the sync the course list is loaded again (folder buttons), then the
+        # deadlines; the summary stays and the controls come back at the end.
+        self.pump_until(lambda: str(self.frame._sync_button.cget("state")) == "normal")
+        self.assertEqual(self.app.list_calls, 2)
+        self.assertIn(text("summary_new", count=1), self.frame._status.get())
         self.assertIn("[SO] Entrega P1", self.frame._deadlines.get())
         self.assertEqual(str(self.frame._sync_button.cget("state")), "normal")
 
