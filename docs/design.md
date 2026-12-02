@@ -291,6 +291,12 @@ Todas las funciones responden a un estudiante en e-aules:
 - La lista de asignaturas se recarga después de sincronizar (botones de carpeta en la primera sincronización).
 - Publicada el 2026-12-02: `Aulari-v0.6.0-windows.zip` (18 MB, `185d3ac1…29f2407d`) y `Aulari-v0.6.0-macos-arm64.dmg` (19 MB, `fc00e1fe…c4ccc8d`), cada uno con su `.sha256` y su atestación de procedencia, comprobadas en la API de GitHub.
 
+### Versión 0.7.0 (2026-12-02)
+
+- Instalador de Windows (`Aulari-Setup-v0.7.0.exe`, Inno Setup) además del `.zip`. Probado por el usuario el 2026-12-02 con una compilación local: instala sin administrador, cierra Aulari al instalar encima, y al desinstalar y reinstalar se conservan sesiones, configuración y archivos, y la tarea de sincronización automática se vuelve a crear.
+- Aviso de versión nueva al abrir la ventana (Windows y macOS), como mucho una vez al día, desactivable.
+- `ruff` 0.17.6 y `pip-tools` 7.7.0; los pasos de Windows del CI y de la publicación se ejecutan con bash.
+
 ### Caronte (caronte.uab.cat, verificado el 2026-12-02)
 
 - **Configuración pública** (`poc/public_config.py`, respuesta grabada fuera del repositorio): `wwwroot` `https://caronte.uab.cat` (HTTPS, sin año en la ruta), `enablewebservices` y `enablemobilewebservice` 1, `typeoflogin` 1, sin proveedores de identidad, `tool_mobile_disabledfeatures` vacío, `guestlogin` 1, `registerauth` `email` (permite crear cuentas). No devuelve `release`, `version` ni `tool_mobile_qrcodetype`, lo que encaja con Moodle 3.11 (en 3.11 `get_public_config` no los incluye; la PR #8 lo confirma por el enlace de ayuda).
