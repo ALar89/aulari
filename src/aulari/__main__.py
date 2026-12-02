@@ -1,16 +1,19 @@
 """Entry point: 'python -m aulari'.
 
-With '--login-callback <url>' (started by Windows for a moodlemobile:// link)
+With '--login-callback <url>' (started by the browser for a moodlemobile://
+link, through the handler registered by url_handler.py)
 it only hands the URL to the window that is waiting, and exits. The URL is
 never printed or logged.
 
-With '--background' (started by the Windows Task Scheduler, decision D7) it
+With '--background' (started by the Windows Task Scheduler or a systemd
+user timer on Linux, decision D7) it
 syncs every academic year without a window and shows a small notice only
 if there is something new.
 """
 
 import json
 import logging
+import os
 import sys
 import tkinter as tk
 from tkinter import messagebox
@@ -22,7 +25,7 @@ from aulari.log_filter import configure_logging
 from aulari.texts import detect_language, set_language, text
 from aulari.ui.icon import set_window_icon
 from aulari.ui.login_handoff import send_to_running_app
-from aulari.ui.main import LOG_DIR_NAME, LOG_FILE_NAME, default_app_dir, run
+from aulari.ui.main import LOG_DIR_NAME, LOG_FILE_NAME, default_app_dir, private_app_dir, run
 from aulari.ui.notice import NoticeWindow
 from aulari.ui.summary import notice_text
 from aulari.ui.url_handler import CALLBACK_FLAG
@@ -58,10 +61,11 @@ def log_uncaught(
 
 def run_background_mode() -> None:
     """Sync in the background and show a notice only if there is news (D7)."""
-    configure_logging(log_file=default_app_dir() / LOG_DIR_NAME / LOG_FILE_NAME)
+    app_dir = private_app_dir()
+    configure_logging(log_file=app_dir / LOG_DIR_NAME / LOG_FILE_NAME)
     sys.excepthook = log_uncaught
     try:
-        app = CampusApp(default_app_dir())
+        app = CampusApp(app_dir)
         set_language(app.settings.language or detect_language())
         outcome = run_background(app)
         if outcome.worth_notifying():
@@ -72,8 +76,25 @@ def run_background_mode() -> None:
         logging.getLogger("aulari.background").error("Background sync failed: %s", error)
 
 
+def restore_library_path() -> None:
+    """Packaged Linux app: let the programs it starts use the system libraries.
+
+    The PyInstaller bootloader points LD_LIBRARY_PATH to the bundled
+    libraries and keeps the original in LD_LIBRARY_PATH_ORIG. The browser,
+    xdg-mime or systemctl started with the bundled ones may fail. This
+    process is not affected: its libraries were found when it started.
+    """
+    if getattr(sys, "frozen", False) and sys.platform == "linux":
+        original = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+        if original is None:
+            os.environ.pop("LD_LIBRARY_PATH", None)
+        else:
+            os.environ["LD_LIBRARY_PATH"] = original
+
+
 def main(argv: list[str]) -> None:
     """Run the callback mode, the background mode or the full application."""
+    restore_library_path()
     if len(argv) == CALLBACK_ARGS and argv[1] == CALLBACK_FLAG:
         handle_callback(argv[2])
     elif len(argv) == BACKGROUND_ARGS and argv[1] == scheduler.BACKGROUND_FLAG:

@@ -18,7 +18,7 @@ from tkinter import messagebox, ttk
 import keyring.errors
 import requests
 
-from aulari import __version__, updates
+from aulari import __version__, updates, xdg
 from aulari.app import CampusApp
 from aulari.log_filter import configure_logging
 from aulari.scheduler import SchedulerError
@@ -43,15 +43,32 @@ def default_app_dir() -> Path:
     """Return the app data folder.
 
     macOS: ~/Library/Application Support/aulari. Windows: %LOCALAPPDATA%\\aulari.
+    Linux: $XDG_DATA_HOME/aulari, usually ~/.local/share/aulari.
     Elsewhere, or without LOCALAPPDATA: ~/.aulari.
     """
     base = os.environ.get("LOCALAPPDATA")
     if sys.platform == "darwin":
         result = Path.home() / "Library" / "Application Support" / APP_DIR_NAME
+    elif sys.platform == "linux":
+        result = xdg.data_home() / APP_DIR_NAME
     elif base:
         result = Path(base) / APP_DIR_NAME
     else:
         result = Path.home() / f".{APP_DIR_NAME}"
+    return result
+
+
+def private_app_dir() -> Path:
+    """Return the app data folder, creating it readable only by this user if it is new.
+
+    On Linux and macOS other users of the computer cannot list it or read
+    the login hand-off file (login_handoff.py). Windows ignores the mode:
+    %LOCALAPPDATA% is already private.
+
+    Raises: OSError if it cannot be created.
+    """
+    result = default_app_dir()
+    result.mkdir(mode=0o700, parents=True, exist_ok=True)
     return result
 
 
@@ -204,7 +221,8 @@ class MainWindow:
 
 def run() -> None:
     """Start the application."""
-    configure_logging(log_file=default_app_dir() / LOG_DIR_NAME / LOG_FILE_NAME)
+    app_dir = private_app_dir()
+    configure_logging(log_file=app_dir / LOG_DIR_NAME / LOG_FILE_NAME)
     log_thread_exceptions()
     set_language(detect_language())
     root = tk.Tk()
@@ -212,7 +230,7 @@ def run() -> None:
     root.title(text("app_title"))
     root.minsize(MIN_WIDTH, MIN_HEIGHT)
     try:
-        app = CampusApp(default_app_dir())
+        app = CampusApp(app_dir)
         set_language(app.settings.language or detect_language())
         MainWindow(root, app)
         root.mainloop()

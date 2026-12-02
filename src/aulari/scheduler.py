@@ -1,9 +1,15 @@
-"""Automatic sync with the Windows Task Scheduler (decision D7).
+"""Automatic sync with the system scheduler (decision D7).
 
-A per-user task runs 'Aulari.exe --background' when the user logs on to
-Windows and then every N hours. It is created with schtasks.exe (part of
-Windows, no administrator rights) from an XML definition, and deleted when
-the user turns automatic sync off.
+Windows: a per-user task runs 'Aulari.exe --background' when the user logs
+on to Windows and then every N hours. It is created with schtasks.exe (part
+of Windows, no administrator rights) from an XML definition, and deleted
+when the user turns automatic sync off.
+
+Linux (decided on 2026-12-02): a systemd user timer and service in
+~/.config/systemd/user, managed with 'systemctl --user' (no administrator
+rights). The timer fires 2 minutes after logging in and at fixed hours of
+the day (Persistent=true runs a time missed while the computer was off or
+asleep). background.py skips a run if the last one is too recent.
 
 The command runner is a parameter so tests never touch the real scheduler.
 """
@@ -19,18 +25,29 @@ from datetime import datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from aulari import xdg
+
 TASK_NAME = r"Aulari\Sync"
 BACKGROUND_FLAG = "--background"
 ALLOWED_HOURS = (24, 12, 6)  # never more often than every 6 hours (be nice to the server)
 LOGON_DELAY = "PT2M"  # wait 2 minutes after logon: network and desktop are ready
 TIME_LIMIT = "PT1H"
+TIME_LIMIT_SECONDS = 3600  # the same limit for systemd
 SCHTASKS = "schtasks"
+# Linux
+SYSTEMCTL = "systemctl"
+UNIT_NAME = "aulari-sync"
+TIMER_NAME = f"{UNIT_NAME}.timer"
+SERVICE_NAME = f"{UNIT_NAME}.service"
+# systemd would read these characters in a command as quotes, escapes,
+# %-specifiers or variables; a program path with any of them is refused.
+UNSAFE_UNIT_CHARS = frozenset('"\\%$\n')
 
 Runner = Callable[[list[str]], subprocess.CompletedProcess]
 
 
 class SchedulerError(Exception):
-    """schtasks.exe failed; the message has its output (no secrets in it)."""
+    """schtasks.exe or systemctl failed; the message has its output (no secrets in it)."""
 
 
 def run_command(arguments: list[str]) -> subprocess.CompletedProcess:
@@ -134,43 +151,152 @@ def task_xml(hours: int, program: str, arguments: str, user: str, start: datetim
 
 
 def _check(result: subprocess.CompletedProcess) -> None:
-    """Raise if schtasks.exe failed.
+    """Raise if schtasks.exe or systemctl failed.
 
-    Raises: SchedulerError with schtasks' own message.
+    Raises: SchedulerError with the program's own message.
     """
     if result.returncode != 0:
         message = (result.stderr or result.stdout or "").strip()
-        raise SchedulerError(message or f"schtasks exit code {result.returncode}")
+        raise SchedulerError(message or f"{result.args[0]} exit code {result.returncode}")
 
 
 def enable(hours: int, runner: Runner = run_command, start: datetime | None = None) -> None:
     """Create (or replace) the automatic sync task.
 
     Raises: ValueError for an unsupported interval; SchedulerError if
-    schtasks fails; OSError if the temporary XML file cannot be written.
+    schtasks or systemctl fails (or the program path is unsafe for systemd);
+    OSError if a file cannot be written or the command is missing.
     """
-    program, arguments = background_command()
-    xml = task_xml(hours, program, arguments, current_user(), start or datetime.now())
-    path = Path(tempfile.gettempdir()) / f"aulari-task-{secrets.token_hex(4)}.xml"
-    try:
-        # schtasks.exe expects the XML file in UTF-16.
-        with path.open("w", encoding="utf-16") as xml_file:
-            xml_file.write(xml)
-        _check(runner([SCHTASKS, "/Create", "/TN", TASK_NAME, "/XML", str(path), "/F"]))
-    finally:
-        path.unlink(missing_ok=True)
+    if sys.platform == "linux":
+        _enable_systemd(hours, runner)
+    else:
+        program, arguments = background_command()
+        xml = task_xml(hours, program, arguments, current_user(), start or datetime.now())
+        path = Path(tempfile.gettempdir()) / f"aulari-task-{secrets.token_hex(4)}.xml"
+        try:
+            # schtasks.exe expects the XML file in UTF-16.
+            with path.open("w", encoding="utf-16") as xml_file:
+                xml_file.write(xml)
+            _check(runner([SCHTASKS, "/Create", "/TN", TASK_NAME, "/XML", str(path), "/F"]))
+        finally:
+            path.unlink(missing_ok=True)
 
 
 def is_enabled(runner: Runner = run_command) -> bool:
-    """Return True if the automatic sync task exists."""
-    result = runner([SCHTASKS, "/Query", "/TN", TASK_NAME]).returncode == 0
+    """Return True if the automatic sync task exists (on Linux: the timer is enabled).
+
+    Raises: OSError if systemctl is missing (Linux).
+    """
+    if sys.platform == "linux":
+        arguments = [SYSTEMCTL, "--user", "is-enabled", TIMER_NAME]
+    else:
+        arguments = [SCHTASKS, "/Query", "/TN", TASK_NAME]
+    result = runner(arguments).returncode == 0
     return result
 
 
 def disable(runner: Runner = run_command) -> None:
     """Delete the automatic sync task if it exists.
 
-    Raises: SchedulerError if schtasks fails to delete an existing task.
+    Raises: SchedulerError if schtasks or systemctl fails to delete an
+    existing task; OSError if a unit file cannot be deleted (Linux).
     """
-    if is_enabled(runner):
+    if sys.platform == "linux":
+        _disable_systemd(runner)
+    elif is_enabled(runner):
         _check(runner([SCHTASKS, "/Delete", "/TN", TASK_NAME, "/F"]))
+
+
+# --- Linux: systemd user timer -----------------------------------------
+
+
+def unit_dir() -> Path:
+    """Return the folder of the user's own systemd units (~/.config/systemd/user)."""
+    result = xdg.config_home() / "systemd" / "user"
+    return result
+
+
+def service_unit(program: str, arguments: str) -> str:
+    """Return the service that runs one background sync.
+
+    Raises: SchedulerError if the program path has characters systemd would
+    interpret.
+    """
+    if UNSAFE_UNIT_CHARS & set(program):
+        raise SchedulerError("The program path has characters systemd cannot hold")
+    result = f"""[Unit]
+Description=Aulari: sync course material in the background
+
+[Service]
+Type=oneshot
+ExecStart="{program}" {arguments}
+TimeoutStartSec={TIME_LIMIT_SECONDS}
+"""
+    return result
+
+
+def timer_unit(hours: int) -> str:
+    """Return the timer: 2 minutes after logging in and every 'hours' hours of the day.
+
+    The hours are fixed (00:00, 06:00, ...) so that Persistent=true can run a
+    time missed while the computer was off or asleep. A random delay of up to
+    15 minutes spreads the requests to the server.
+
+    Raises: ValueError if hours is not one of ALLOWED_HOURS.
+    """
+    if hours not in ALLOWED_HOURS:
+        raise ValueError(f"Unsupported interval: {hours} hours")
+    times = ",".join(f"{hour:02d}" for hour in range(0, 24, hours))
+    result = f"""[Unit]
+Description=Aulari: automatic sync every {hours} hours
+
+[Timer]
+OnStartupSec=2min
+OnCalendar=*-*-* {times}:00:00
+Persistent=true
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target
+"""
+    return result
+
+
+def _systemctl(arguments: list[str], runner: Runner) -> None:
+    """Run 'systemctl --user' with arguments.
+
+    Raises: SchedulerError if it fails; OSError if systemctl is missing.
+    """
+    _check(runner([SYSTEMCTL, "--user", *arguments]))
+
+
+def _enable_systemd(hours: int, runner: Runner) -> None:
+    """Write the service and timer, then enable and (re)start the timer.
+
+    Raises: ValueError, SchedulerError or OSError (see enable()).
+    """
+    program, arguments = background_command()
+    timer = timer_unit(hours)
+    service = service_unit(program, arguments)
+    folder = unit_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / SERVICE_NAME).open("w", encoding="utf-8") as service_file:
+        service_file.write(service)
+    with (folder / TIMER_NAME).open("w", encoding="utf-8") as timer_file:
+        timer_file.write(timer)
+    _systemctl(["daemon-reload"], runner)
+    _systemctl(["enable", TIMER_NAME], runner)
+    _systemctl(["restart", TIMER_NAME], runner)
+
+
+def _disable_systemd(runner: Runner) -> None:
+    """Stop and disable the timer, then delete both units (if they exist).
+
+    Raises: SchedulerError if systemctl fails; OSError if a file cannot be deleted.
+    """
+    folder = unit_dir()
+    if (folder / TIMER_NAME).is_file():
+        _systemctl(["disable", "--now", TIMER_NAME], runner)
+        (folder / TIMER_NAME).unlink()
+        (folder / SERVICE_NAME).unlink(missing_ok=True)
+        _systemctl(["daemon-reload"], runner)

@@ -3,6 +3,7 @@
 #   pyinstaller --clean --noconfirm aulari.spec
 # Output on Windows: dist/Aulari/Aulari.exe.
 # Output on macOS: dist/Aulari.app (Apple Silicon, ad-hoc signed, not notarized).
+# Output on Linux: dist/Aulari/Aulari (x86_64, packed in a .tar.gz by the release).
 # build/ and dist/ are ignored by git.
 import sys
 
@@ -11,6 +12,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 from aulari import __version__
 
 IS_MACOS = sys.platform == "darwin"
+IS_WINDOWS = sys.platform == "win32"
 # Reverse-DNS id of the macOS app. macOS ties the app's Keychain access and
 # settings to it, so it should never change once released.
 BUNDLE_IDENTIFIER = "io.github.alar89.aulari"
@@ -19,18 +21,20 @@ BUNDLE_IDENTIFIER = "io.github.alar89.aulari"
 datas = collect_data_files("aulari", includes=["strings/*.json", "assets/*.ico"])
 # The licenses travel with the executable (MIT for Aulari, others for dependencies).
 datas += [("LICENSE", "."), ("THIRD_PARTY_LICENSES", ".")]
-# keyring picks its backend at run time (Windows Credential Manager, macOS Keychain).
+# keyring picks its backend at run time (Windows Credential Manager, macOS
+# Keychain, Secret Service on Linux).
 hiddenimports = collect_submodules("keyring.backends")
 
-if IS_MACOS:
-    # The version resource and the .ico are Windows only; BUNDLE gets the .icns.
-    platform_options = {}
-else:
+if IS_WINDOWS:
     platform_options = {
         "version": "packaging/version_info.txt",
         # Built from packaging/aulari-logo-1024.png by packaging/make_icon.py.
         "icon": "src/aulari/assets/aulari.ico",
     }
+else:
+    # The version resource and the .ico are Windows only; on macOS BUNDLE gets
+    # the .icns, and a Linux executable has no icon (the window sets its own).
+    platform_options = {}
 
 a = Analysis(
     ["src/aulari/__main__.py"],

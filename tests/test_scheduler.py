@@ -11,6 +11,7 @@ import tkinter as tk
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 from xml.etree import ElementTree
 
 from aulari import background, scheduler, sync
@@ -76,6 +77,7 @@ class TaskDefinitionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             scheduler.task_xml(1, "a.exe", "", "u", datetime(2026, 1, 1))
 
+    @mock.patch("sys.platform", "win32")  # Linux uses systemd (test_linux.py)
     def test_enable_and_disable(self) -> None:
         """enable() imports the XML with /F and removes the temp file; disable() deletes."""
         runner = FakeRunner()
@@ -91,6 +93,7 @@ class TaskDefinitionTests(unittest.TestCase):
         scheduler.disable(runner)  # no task: nothing to delete
         self.assertEqual(sum(1 for call in runner.calls if "/Delete" in call), 1)
 
+    @mock.patch("sys.platform", "win32")
     def test_failure_is_reported(self) -> None:
         """A refused /Create raises SchedulerError with schtasks' message."""
         with self.assertRaises(scheduler.SchedulerError) as context:

@@ -1,4 +1,4 @@
-"""Headless sync started by the Windows Task Scheduler (decision D7).
+"""Headless sync started by the system scheduler (decision D7, scheduler.py).
 
 'Aulari.exe --background' loads the settings, and if automatic sync is on
 and the last background run is old enough, it syncs every academic year

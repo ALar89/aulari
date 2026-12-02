@@ -388,7 +388,8 @@ class CampusApp:
         """Turn automatic sync on every 'hours' hours, or off with 0 (D7).
 
         Raises: ValueError for an unsupported interval; SchedulerError if the
-        Windows Task Scheduler refuses; OSError when saving the settings.
+        system scheduler refuses; OSError when saving the settings (or if
+        systemctl is missing on Linux).
         """
         if hours == 0:
             scheduler.disable(runner)
@@ -403,15 +404,15 @@ class CampusApp:
 
         Moving from the unzipped folder to the installed program (or the other
         way round) would leave the task running the old copy, and uninstalling
-        deletes the task while the setting stays on. Only the packaged Windows
-        app does this, so a development run never touches the task.
-        Returns True if the task was created again.
+        deletes the task while the setting stays on. Only the packaged app on
+        Windows and Linux does this, so a development run never touches the
+        task. Returns True if the task was created again.
 
-        Raises: SchedulerError if the Task Scheduler refuses; OSError when saving.
+        Raises: SchedulerError if the scheduler refuses; OSError when saving.
         """
         result = False
         program = scheduler.background_command()[0]
-        packaged = getattr(sys, "frozen", False) and sys.platform == "win32"
+        packaged = getattr(sys, "frozen", False) and sys.platform in ("win32", "linux")
         hours = self.settings.auto_sync_hours
         if packaged and hours > 0:
             moved = program != self.settings.auto_sync_program

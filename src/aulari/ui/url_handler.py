@@ -1,19 +1,27 @@
 """Register this app as the handler of moodlemobile:// links, only while logging in.
 
 e-aules always redirects the browser login to moodlemobile://token=...
-(design.md section 10), so Windows must know which program opens that
-scheme. The registration is written for the current user only
-(HKCU\\Software\\Classes, no administrator rights), any previous handler (for
-example the official Moodle app) is backed up and restored, and everything
-is removed as soon as the login finishes.
+(design.md section 10), so the system must know which program opens that
+scheme. The registration is written for the current user only (no
+administrator rights), any previous handler (for example the official
+Moodle app) is backed up and restored, and everything is removed as soon as
+the login finishes.
 
-The base key path is a parameter so tests can use a harmless test key.
+Windows: a key in HKCU\\Software\\Classes. The base key path is a parameter
+so tests can use a harmless test key.
+
+Linux (decided on 2026-12-02): a hidden menu entry
+~/.local/share/applications/aulari-login.desktop, made the default for
+x-scheme-handler/moodlemobile with xdg-mime (part of xdg-utils). The command
+runner is a parameter so tests never change the real default.
 """
 
 import json
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from aulari import scheduler, xdg
 
 if sys.platform == "win32":
     import winreg
@@ -25,6 +33,13 @@ BACKUP_NAME = "url_handler_backup.json"
 HANDLER_NAME = "URL:Aulari login"
 URL_PROTOCOL_VALUE = "URL Protocol"
 COMMAND_SUBKEY = r"shell\open\command"
+# Linux
+DESKTOP_NAME = "aulari-login.desktop"
+MIME_TYPE = f"x-scheme-handler/{SCHEME}"
+XDG_MIME = "xdg-mime"
+# Characters that would need escaping in the Exec line of a .desktop file.
+# A program path with any of them is refused (the manual login still works).
+UNSAFE_EXEC_CHARS = frozenset('"`$\\%\n')
 
 
 @dataclass(frozen=True)
@@ -151,36 +166,145 @@ def _delete_tree(path: str) -> None:
     winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
 
 
-def register(app_dir: Path, base_path: str = CLASSES_PATH) -> None:
+def register(
+    app_dir: Path, base_path: str = CLASSES_PATH, runner: scheduler.Runner = scheduler.run_command
+) -> None:
     """Make this app the handler of moodlemobile://, backing up any other handler.
 
-    Raises: OSError (not Windows, registry or backup file errors).
+    Raises: OSError (not Windows or Linux, registry, xdg-mime or file errors).
     """
-    _require_windows()
-    current = read_handler(base_path)
-    if current is not None and not is_ours(current):
-        app_dir.mkdir(parents=True, exist_ok=True)
-        with (app_dir / BACKUP_NAME).open("w", encoding="utf-8") as backup_file:
-            json.dump(asdict(current), backup_file)
-    if current is not None:
-        _delete_tree(_scheme_path(base_path))
-    _write_handler(_scheme_path(base_path), Handler(HANDLER_NAME, True, handler_command()))
+    if sys.platform == "linux":
+        _register_linux(app_dir, runner)
+    else:
+        _require_windows()
+        current = read_handler(base_path)
+        if current is not None and not is_ours(current):
+            app_dir.mkdir(parents=True, exist_ok=True)
+            with (app_dir / BACKUP_NAME).open("w", encoding="utf-8") as backup_file:
+                json.dump(asdict(current), backup_file)
+        if current is not None:
+            _delete_tree(_scheme_path(base_path))
+        _write_handler(_scheme_path(base_path), Handler(HANDLER_NAME, True, handler_command()))
 
 
-def unregister(app_dir: Path, base_path: str = CLASSES_PATH) -> None:
+def unregister(
+    app_dir: Path, base_path: str = CLASSES_PATH, runner: scheduler.Runner = scheduler.run_command
+) -> None:
     """Remove this app's handler and restore the previous one, if any.
 
     Does nothing if the current handler belongs to another program.
 
-    Raises: OSError (not Windows, registry or backup file errors);
-    json.JSONDecodeError if the backup file is corrupt.
+    Raises: OSError (not Windows or Linux, registry, xdg-mime or file
+    errors); json.JSONDecodeError if the backup file is corrupt.
     """
-    _require_windows()
+    if sys.platform == "linux":
+        _unregister_linux(app_dir, runner)
+    else:
+        _require_windows()
+        backup_path = app_dir / BACKUP_NAME
+        if is_ours(read_handler(base_path)):
+            _delete_tree(_scheme_path(base_path))
+            if backup_path.is_file():
+                with backup_path.open(encoding="utf-8") as backup_file:
+                    previous = Handler(**json.load(backup_file))
+                _write_handler(_scheme_path(base_path), previous)
+        backup_path.unlink(missing_ok=True)
+
+
+# --- Linux -------------------------------------------------------------
+
+
+def linux_handler_arguments() -> list[str]:
+    """Return the program and arguments the browser runs, before the URL."""
+    if getattr(sys, "frozen", False):
+        result = [sys.executable, CALLBACK_FLAG]
+    else:
+        result = [sys.executable, "-m", "aulari", CALLBACK_FLAG]
+    return result
+
+
+def desktop_exec(arguments: list[str]) -> str:
+    """Return the Exec value of a .desktop file: each argument quoted, then %u (the URL).
+
+    Raises: OSError if an argument has a character that would need escaping.
+    """
+    for argument in arguments:
+        if UNSAFE_EXEC_CHARS & set(argument):
+            raise OSError("The program path has characters a .desktop file cannot hold")
+    quoted = [f'"{argument}"' for argument in arguments]
+    result = " ".join([*quoted, "%u"])
+    return result
+
+
+def desktop_entry(exec_value: str) -> str:
+    """Return the hidden menu entry that opens moodlemobile:// links with Aulari."""
+    result = (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Aulari\n"
+        f"Exec={exec_value}\n"
+        "Terminal=false\n"
+        "NoDisplay=true\n"
+        f"MimeType={MIME_TYPE};\n"
+    )
+    return result
+
+
+def desktop_path() -> Path:
+    """Return where the menu entry is written (~/.local/share/applications)."""
+    result = xdg.data_home() / "applications" / DESKTOP_NAME
+    return result
+
+
+def _xdg_mime(arguments: list[str], runner: scheduler.Runner) -> str:
+    """Run xdg-mime and return its output.
+
+    Raises: OSError if xdg-mime is missing or fails.
+    """
+    completed = runner([XDG_MIME, *arguments])
+    if completed.returncode != 0:
+        message = (completed.stderr or completed.stdout or "").strip()
+        raise OSError(message or f"xdg-mime exit code {completed.returncode}")
+    result = completed.stdout.strip()
+    return result
+
+
+def _register_linux(app_dir: Path, runner: scheduler.Runner) -> None:
+    """Write the menu entry and make it the default for moodlemobile://.
+
+    Raises: OSError (unsafe program path, xdg-mime or file errors).
+    """
+    entry = desktop_entry(desktop_exec(linux_handler_arguments()))
+    current = _xdg_mime(["query", "default", MIME_TYPE], runner)
+    if current and current != DESKTOP_NAME:
+        app_dir.mkdir(parents=True, exist_ok=True)
+        with (app_dir / BACKUP_NAME).open("w", encoding="utf-8") as backup_file:
+            json.dump({"desktop": current}, backup_file)
+    path = desktop_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as desktop_file:
+        desktop_file.write(entry)
+    _xdg_mime(["default", DESKTOP_NAME, MIME_TYPE], runner)
+
+
+def _unregister_linux(app_dir: Path, runner: scheduler.Runner) -> None:
+    """Delete the menu entry and give moodlemobile:// back to the previous program.
+
+    Without a previous program the default keeps naming the deleted entry,
+    which the desktop ignores. If another program took the scheme meanwhile,
+    it is left alone.
+
+    Raises: OSError (xdg-mime or file errors); json.JSONDecodeError if the
+    backup file is corrupt.
+    """
+    path = desktop_path()
     backup_path = app_dir / BACKUP_NAME
-    if is_ours(read_handler(base_path)):
-        _delete_tree(_scheme_path(base_path))
-        if backup_path.is_file():
+    if path.is_file():
+        ours = _xdg_mime(["query", "default", MIME_TYPE], runner) == DESKTOP_NAME
+        if ours and backup_path.is_file():
             with backup_path.open(encoding="utf-8") as backup_file:
-                previous = Handler(**json.load(backup_file))
-            _write_handler(_scheme_path(base_path), previous)
+                previous = str(json.load(backup_file).get("desktop", ""))
+            if previous:
+                _xdg_mime(["default", previous, MIME_TYPE], runner)
+        path.unlink()
     backup_path.unlink(missing_ok=True)

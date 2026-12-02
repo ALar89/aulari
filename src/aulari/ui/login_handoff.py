@@ -1,6 +1,6 @@
 """Pass the moodlemobile:// URL from the callback process to the open window.
 
-When the browser opens moodlemobile://token=..., Windows starts a second
+When the browser opens moodlemobile://token=..., the system starts a second
 copy of the app with --login-callback. That copy sends the URL to the
 window that is waiting, through a local socket:
 - the socket listens only on 127.0.0.1, on a random port;

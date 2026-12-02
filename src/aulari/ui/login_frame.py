@@ -212,7 +212,7 @@ class LoginFrame(ttk.Frame):
         if self._server is not None:
             self._server.close()
             self._server = None
-        if sys.platform == "win32":  # only Windows registers a handler
+        if sys.platform in ("win32", "linux"):  # macOS registers no handler yet
             try:
                 url_handler.unregister(self._app.app_dir)
             except OSError as error:

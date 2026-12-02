@@ -790,6 +790,7 @@ class SyncAllTests(AppTestCase):
 class AutoSyncSettingTests(AppTestCase):
     """set_auto_sync() with a fake schtasks runner (never the real scheduler)."""
 
+    @mock.patch("sys.platform", "win32")  # Linux uses systemd (test_linux.py)
     def test_on_and_off(self) -> None:
         """Turning it on creates the task and saves the interval; off deletes it."""
         calls = []
@@ -806,6 +807,7 @@ class AutoSyncSettingTests(AppTestCase):
         self.assertEqual(self.app.settings.auto_sync_hours, 0)
         self.assertEqual(calls, ["/Create", "/Query", "/Delete"])
 
+    @mock.patch("sys.platform", "win32")
     def test_task_follows_the_program(self) -> None:
         """A moved program or a missing task (after uninstalling) creates the task again."""
         calls = []
@@ -821,7 +823,7 @@ class AutoSyncSettingTests(AppTestCase):
 
         self.app.set_auto_sync(24, runner)
         self.app.settings.auto_sync_program = "C:/old/Aulari.exe"
-        with mock.patch("sys.frozen", True, create=True), mock.patch("sys.platform", "win32"):
+        with mock.patch("sys.frozen", True, create=True):
             self.assertTrue(self.app.refresh_auto_sync(runner))  # moved
             self.assertFalse(self.app.refresh_auto_sync(runner))  # up to date
             task["exists"] = False  # the uninstaller deleted it

@@ -82,8 +82,11 @@ class AppDirTests(unittest.TestCase):
             self.assertEqual(default_app_dir(), base / "aulari")
 
     def test_other_systems_use_hidden_home_folder(self) -> None:
-        """Without LOCALAPPDATA (Linux, for example) the data goes to ~/.aulari."""
-        with mock.patch("sys.platform", "linux"), mock.patch.dict(os.environ, clear=False):
+        """Without LOCALAPPDATA (FreeBSD, for example) the data goes to ~/.aulari.
+
+        Linux uses ~/.local/share/aulari (test_linux.py).
+        """
+        with mock.patch("sys.platform", "freebsd14"), mock.patch.dict(os.environ, clear=False):
             os.environ.pop("LOCALAPPDATA", None)
             self.assertEqual(default_app_dir(), Path.home() / ".aulari")
 
