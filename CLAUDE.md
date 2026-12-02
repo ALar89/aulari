@@ -12,7 +12,7 @@ App de escritorio en Python que descarga el material de un Moodle (por defecto, 
 - **Fase 4 terminada** (confirmada por el usuario el 2026-11-06): interfaz Tkinter en `src/aulari/ui/` (`python -m aulari`), login automático con `moodlemobile://`, sincronización con calendario, alias, «Recuperar borrados».
 - **Fase 5 cerrada** (confirmada por el usuario el 2026-11-07): nombre «Aulari» (D5), ampliación RF13–RF19, README en inglés y castellano, licencia MIT, dependencias con hashes, ejecutable PyInstaller verificado, CI en verde y flujo de versiones en GitHub Actions. Repositorio: https://github.com/ALar89/aulari.
 - Siguiente paso: hacer público el repositorio y publicar `v0.1.0` (etiqueta → compilación en GitHub con atestación). Después, solicitar la firma a SignPath. Más adelante: sincronización automática e idiomas catalán e inglés.
-- **Investigación en curso: Caronte** (sección 8). Pasos 1 a 4 hechos y **D9 decidida el 2026-12-02** (inicio de sesión con contraseña, `docs/design.md` §1). Quedan los pasos 5 a 7.
+- **Investigación en curso: Caronte** (sección 8). Pasos 1 a 7 hechos el 2026-12-02: **D9 decidida** (inicio de sesión con contraseña) y resultados en `docs/design.md` §10. Queda pendiente la decisión **D10** (actividades VPL).
 - Hay **decisiones pendientes** en `docs/design.md` §1. Claude no las toma por su cuenta: las plantea al usuario.
 - No empezar una fase hasta que la anterior funcione y el usuario lo confirme.
 
