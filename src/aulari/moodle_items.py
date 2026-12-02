@@ -7,6 +7,9 @@ What is kept:
 - 'resource' and 'folder' files (folders keep their inner filepath);
 - files embedded in 'page' modules, without the page's own index.html;
 - 'url' modules (saved later as .url shortcuts);
+- a .url shortcut to each activity whose content only lives in Moodle, such
+  as 'vpl' (Virtual Programming Lab, 76 activities on Caronte; decision D10):
+  the statement and files are on the activity page itself;
 - assignment intro attachments ('introattachments').
 What is skipped: modules with uservisible = false, the HTML of pages,
 'label' and any other module type, and embedded 'introfiles'
@@ -27,6 +30,9 @@ SUBFOLDER_MODULES = {"folder", "page"}
 PAGE_MODULE = "page"
 PAGE_HTML_NAME = "index.html"  # generated HTML of a page, out of scope
 URL_MODULE = "url"
+# Activities saved as a link to their page in Moodle (D10).
+ACTIVITY_LINK_MODULES = {"vpl"}
+ACTIVITY_LINK_FILEAREA = "activity_link"
 PLUGINFILE_MARKER = "pluginfile.php"
 MIN_PLUGINFILE_SEGMENTS = 3  # contextid / component / filearea
 
@@ -131,6 +137,26 @@ def _url_item(module: dict, content: dict, section: SectionInfo) -> SyncItem:
     return result
 
 
+def _activity_link_item(module: dict, section: SectionInfo) -> SyncItem:
+    """Return the SyncItem of a link to an activity page in Moodle (D10)."""
+    key = FileKey(
+        cmid=int(module["id"]),
+        filearea=ACTIVITY_LINK_FILEAREA,
+        filepath="/",
+        filename=str(module.get("name") or module.get("modname", "activity")),
+    )
+    result = SyncItem(
+        key=key,
+        section=section,
+        kind=KIND_URL,
+        subfolder="",
+        url=str(module["url"]),
+        filesize=0,
+        timemodified=0,
+    )
+    return result
+
+
 def _is_page_html(modname: str | None, content: dict) -> bool:
     """Return True for the generated index.html of a page (not downloaded)."""
     result = (
@@ -156,6 +182,8 @@ def _module_items(module: dict, section: SectionInfo) -> list[SyncItem]:
                 items.append(_file_item(int(module["id"]), content, section, subfolder))
             elif modname == URL_MODULE and content.get("type") == "url":
                 items.append(_url_item(module, content, section))
+        if modname in ACTIVITY_LINK_MODULES and module.get("url"):
+            items.append(_activity_link_item(module, section))
     return items
 
 

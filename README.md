@@ -17,7 +17,7 @@ Aulari is a desktop app for students. It downloads the files of your courses fro
 - **Fits the folders you already have**: rename each academic year folder (`2026-27` → `2n Curs`) and, if you like, keep the campus material in a subfolder of each course (`BD/Campus/`) next to your own notes. You can change both at any time; Aulari moves only what it downloaded.
 - **Names with or without spaces**: keep them as they come (`01 - Tema 1/Tema 5.pdf`) or use `_` or `-` instead (`01_Tema_1/Tema_5.pdf`). Changing it later renames what was already downloaded, and changing back restores the original names.
 - **Nothing is ever overwritten**: when a teacher uploads a new version, it is saved next to the old one as `Name (YYYY-MM-DD).ext`. Files removed from Moodle stay on your disk.
-- **Files from resources, folders, pages and assignment statements**, plus external links as `.url` shortcuts.
+- **Files from resources, folders, pages and assignment statements**, plus external links as `.url` shortcuts. Programming activities (VPL, as on Caronte) get a `.url` shortcut to their page, where the statement is.
 - **Calendar**: your deadlines in an `.ics` file you can import into any calendar app (tested with Proton Calendar, re-importing does not duplicate events).
 - **Upcoming deadlines**, **new announcements**, **your submissions** (status, grade, teacher comments) and **your grades** inside the app.
 - **`Novedades.txt`**: a log of what each sync added or updated.

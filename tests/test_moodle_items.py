@@ -179,6 +179,27 @@ class ContentsTests(unittest.TestCase):
         self.assertEqual(item.url, "https://docs.example.org/")
         self.assertEqual(item.key.filearea, "url")
 
+    def test_vpl_activity_becomes_a_link(self) -> None:
+        """A visible VPL activity becomes a link to its page; a hidden one does not (D10)."""
+        page = "https://moodle.example.test/mod/vpl/view.php?id=90"
+        sections = [
+            {
+                "id": 7,
+                "section": 2,
+                "name": "Pràctiques",
+                "modules": [
+                    {"id": 90, "modname": "vpl", "name": "P1 Arbres", "url": page},
+                    {"id": 91, "modname": "vpl", "name": "P2", "url": page, "uservisible": False},
+                ],
+            }
+        ]
+        items = moodle_items.items_from_contents(sections)
+        self.assertEqual(len(items), 1)
+        item = items[0]
+        self.assertEqual((item.kind, item.url, item.key.filename), (KIND_URL, page, "P1 Arbres"))
+        self.assertEqual((item.key.cmid, item.key.filearea), (90, "activity_link"))
+        self.assertEqual(item.section.name, "Pràctiques")
+
 
 class AssignmentTests(unittest.TestCase):
     """Tests for items_from_assignments()."""

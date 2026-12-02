@@ -17,7 +17,7 @@ Aulari es una aplicación de escritorio para estudiantes. Descarga los archivos 
 - **Se adapta a las carpetas que ya tienes**: cambia el nombre de la carpeta de cada curso académico (`2026-27` → `2n Curs`) y, si quieres, guarda el material del campus en una subcarpeta de cada asignatura (`BD/Campus/`), al lado de tus apuntes. Puedes cambiar las dos cosas cuando quieras; Aulari solo mueve lo que descargó.
 - **Nombres con o sin espacios**: tal como vienen (`01 - Tema 1/Tema 5.pdf`) o con `_` o `-` en su lugar (`01_Tema_1/Tema_5.pdf`). Cambiarlo después renombra lo ya descargado, y volver atrás recupera los nombres originales.
 - **Nunca se sobrescribe nada**: cuando un profesor sube una versión nueva, se guarda al lado de la antigua como `Nombre (AAAA-MM-DD).ext`. Los archivos eliminados del campus se quedan en tu disco.
-- **Archivos de recursos, carpetas, páginas y enunciados de tareas**, y los enlaces externos como accesos directos `.url`.
+- **Archivos de recursos, carpetas, páginas y enunciados de tareas**, y los enlaces externos como accesos directos `.url`. Las actividades de programación (VPL, como en Caronte) tienen un acceso directo `.url` a su página, donde está el enunciado.
 - **Calendario**: tus entregas en un archivo `.ics` que puedes importar en cualquier calendario (probado con Proton Calendar; al volver a importar no se duplican los eventos).
 - **Próximas entregas**, **avisos nuevos**, **tus entregas** (estado, nota y comentarios del profesor) y **tus calificaciones** dentro de la aplicación.
 - **`Novedades.txt`**: un registro de lo que ha añadido o actualizado cada sincronización.
