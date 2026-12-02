@@ -1,0 +1,8 @@
+# Linux runtime dependencies: the same pinned versions as requirements.txt plus
+# the Secret Service backend that keyring needs on Linux (it is a Linux-only
+# dependency of keyring, so the Windows-compiled requirements.txt leaves it
+# out). Compile on Windows with:
+#   pip-compile --generate-hashes --strip-extras --allow-unsafe requirements-linux.in
+-c requirements.txt
+-r requirements.in
+secretstorage

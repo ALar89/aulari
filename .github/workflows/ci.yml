@@ -1,4 +1,4 @@
-# Lint and tests on every push and pull request (Windows and macOS).
+# Lint and tests on every push and pull request (Windows, macOS and Linux).
 name: CI
 
 on:
@@ -52,3 +52,28 @@ jobs:
           ruff check
       - name: Tests
         run: python -m unittest discover -s tests -v
+
+  # Same checks on Linux, with the Linux lock (it adds the Secret Service
+  # packages keyring needs there). xvfb-run gives the window tests a display;
+  # without one they would be skipped.
+  test-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install Tk and a virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libtk8.6 xauth xvfb
+      - name: Install pinned dependencies (hashes required)
+        run: |
+          python -m pip install --require-hashes -r requirements-dev-linux.txt
+          python -m pip install --no-deps -e .
+      - name: Lint
+        run: |
+          ruff format --check
+          ruff check
+      - name: Tests
+        run: xvfb-run -a python -m unittest discover -s tests -v

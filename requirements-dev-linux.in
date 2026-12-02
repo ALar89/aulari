@@ -1,0 +1,7 @@
+# Development and build tools for Linux: requirements-dev.in plus the Secret
+# Service backend of keyring (see requirements-linux.in). Compile on Windows with:
+#   pip-compile --generate-hashes --strip-extras --allow-unsafe requirements-dev-linux.in
+-c requirements-linux.txt
+-c requirements-dev.txt
+-r requirements-dev.in
+secretstorage
