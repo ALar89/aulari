@@ -20,25 +20,13 @@ SEPARATOR = "=" * 78
 # License texts for packages whose wheel ships none (copied from their repositories).
 LOCAL_LICENSES = ROOT / "packaging" / "licenses"
 _PINNED = re.compile(r"^([A-Za-z0-9_.\-]+)==([^\s\\]+)")
-# Python and Tcl/Tk are not distributions but are also bundled in the executable:
-# their texts come from the Python that builds it (see tk_license()).
-TCL_DIR = Path(sys.base_prefix) / "tcl"
-
-
-def tk_license() -> Path:
-    """Return the Tk license file of this Python (Tcl and Tk share the same license).
-
-    The folder name follows the Tk version ('tk8.6', 'tk9.0'), which changes
-    between Python releases: the GitHub runner's Python 3.14.10 has no
-    'tk8.6' (seen on 2026-12-02), so the highest version found is used.
-
-    Raises: FileNotFoundError if this Python ships no Tk license.
-    """
-    candidates = sorted(TCL_DIR.glob("tk*/license.terms"))
-    if not candidates:
-        raise FileNotFoundError(f"No Tk license found under {TCL_DIR}")
-    result = candidates[-1]
-    return result
+# Files that are not distributions but are also bundled in the executable.
+EXTRA_FILES = [
+    ("Python", Path(sys.base_prefix) / "LICENSE.txt"),
+    # Tcl and Tk share the same license. A copy is kept here because the Python
+    # on the GitHub runner does not ship it (seen on 2026-12-02).
+    ("Tcl/Tk", LOCAL_LICENSES / "tcl-tk.txt"),
+]
 
 
 def pinned_packages(requirements: Path) -> list[tuple[str, str]]:
@@ -103,8 +91,8 @@ def main() -> None:
     ]
     for name, version in pinned_packages(REQUIREMENTS):
         sections.append(package_section(name, version))
-    sections.append(file_section("Python", Path(sys.base_prefix) / "LICENSE.txt"))
-    sections.append(file_section("Tcl/Tk", tk_license()))
+    for title, path in EXTRA_FILES:
+        sections.append(file_section(title, path))
     sections.append(package_section("pyinstaller", importlib.metadata.version("pyinstaller")))
     OUTPUT.write_text("\n".join(sections), encoding="utf-8", newline="\n")
     print(f"Wrote {OUTPUT} ({len(sections) - 1} components)")
