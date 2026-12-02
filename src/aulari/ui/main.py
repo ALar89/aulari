@@ -6,15 +6,22 @@ Start with:  python -m aulari
 import json
 import logging
 import os
+import queue
 import sys
+import threading
+import time
 import tkinter as tk
+import webbrowser
 from pathlib import Path
 from tkinter import messagebox, ttk
 
 import keyring.errors
+import requests
 
+from aulari import __version__, updates
 from aulari.app import CampusApp
 from aulari.log_filter import configure_logging
+from aulari.scheduler import SchedulerError
 from aulari.texts import LANGUAGES, current_language, detect_language, set_language, text
 from aulari.ui import url_handler
 from aulari.ui.home_frame import HomeFrame
@@ -29,6 +36,7 @@ LOG_DIR_NAME = "logs"
 LOG_FILE_NAME = "aulari.log"
 MIN_WIDTH = 620
 MIN_HEIGHT = 560
+UPDATE_POLL_MS = 500
 
 
 def default_app_dir() -> Path:
@@ -55,6 +63,7 @@ class MainWindow:
         self._root = root
         self._app = app
         self._worker = Worker(root)
+        self._update_queue: queue.Queue = queue.Queue(maxsize=1)
         self._frame = None
         self._language_bar = None
         self._build_language_bar()
@@ -66,6 +75,49 @@ class MainWindow:
         except keyring.errors.KeyringError as error:
             messagebox.showerror(text("app_title"), error_message(error))
         self._show_for_session(logged_in)
+        self._refresh_auto_sync()
+        self._start_update_check()
+
+    def _refresh_auto_sync(self) -> None:
+        """Point the automatic sync task to this copy of Aulari if it moved (D7)."""
+        try:
+            if self._app.refresh_auto_sync():
+                logging.getLogger(__name__).info("Automatic sync task now runs this program")
+        except (SchedulerError, OSError) as error:
+            logging.getLogger(__name__).warning("Could not update the sync task: %s", error)
+
+    def _start_update_check(self) -> None:
+        """Ask GitHub for a newer version in a thread, at most once a day (updates.py)."""
+        now = time.time()
+        if self._app.update_check_due(now):
+            try:
+                self._app.record_update_check(now)
+            except OSError as error:
+                logging.getLogger(__name__).warning("Could not save settings: %s", error)
+            threading.Thread(target=self._check_updates, daemon=True).start()
+            self._root.after(UPDATE_POLL_MS, self._poll_update)
+
+    def _check_updates(self) -> None:
+        """Worker thread: put the newer release, or None, in the queue (no widgets here)."""
+        release = None
+        try:
+            release = updates.newer_release()
+        except (requests.RequestException, ValueError) as error:
+            logging.getLogger(__name__).info("Update check failed: %s", type(error).__name__)
+        self._update_queue.put(release)
+
+    def _poll_update(self) -> None:
+        """Main thread: offer to open the download page when the check has finished."""
+        try:
+            release = self._update_queue.get_nowait()
+            if release is not None and messagebox.askyesno(
+                text("app_title"),
+                text("update_available", version=release.version, current=__version__),
+                parent=self._root,
+            ):
+                webbrowser.open(release.page_url)
+        except queue.Empty:
+            self._root.after(UPDATE_POLL_MS, self._poll_update)
 
     def _first_run_notice(self) -> None:
         """Show once that the material is for personal use only (RF12)."""

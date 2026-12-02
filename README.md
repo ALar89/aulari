@@ -33,13 +33,15 @@ Aulari is a desktop app for students. It downloads the files of your courses fro
 
 ### Windows
 
-Download `Aulari-<version>-windows.zip` from the [releases](https://github.com/ALar89/aulari/releases/latest), unzip it anywhere and open `Aulari.exe` inside the folder.
+Download `Aulari-Setup-<version>.exe` from the [releases](https://github.com/ALar89/aulari/releases/latest) and run it. It installs Aulari for your Windows user only (no administrator rights) in `%LOCALAPPDATA%\Programs\Aulari`, adds it to the Start menu and can be removed from *Settings → Apps*.
 
-The executable is not code-signed yet, so the first time Windows SmartScreen shows *Windows protected your PC*. Press **More info → Run anyway**; it does not ask again.
+The installer is not code-signed yet, so the first time Windows SmartScreen shows *Windows protected your PC*. Press **More info → Run anyway**.
 
-Optionally, check the download first: the release includes its SHA-256 (`Get-FileHash Aulari-<version>-windows.zip`) and a build provenance attestation (`gh attestation verify Aulari-<version>-windows.zip --repo ALar89/aulari`).
+Optionally, check the download first: the release includes its SHA-256 (`Get-FileHash Aulari-Setup-<version>.exe`) and a build provenance attestation (`gh attestation verify Aulari-Setup-<version>.exe --repo ALar89/aulari`).
 
-To update, download the new zip and unzip it over the old folder. Your settings and session are kept, because they are stored outside it.
+**Updating:** when you open Aulari, it tells you (at most once a day) if there is a newer version and offers to open its download page. Run the new installer over the old one: your settings and session are kept, because they are stored outside the program folder. You can turn the notice off in the main window.
+
+The release also has `Aulari-<version>-windows.zip`, the same program as a folder you unzip anywhere and run without installing.
 
 ### macOS
 
@@ -102,7 +104,7 @@ On Windows, during login the app registers itself, **only for your Windows user*
 
 - Read-only access: the app only calls a fixed list of read functions of the Moodle web service. It never submits, posts or changes anything in your campus.
 - The token travels only to your Moodle site, in the body of HTTPS requests, and it is removed from every log message.
-- No telemetry: nothing is sent anywhere except to your Moodle site.
+- No telemetry: nothing is sent anywhere except to your Moodle site. The only exception is the new version notice: once a day, when the window opens, Aulari asks GitHub (`api.github.com`) for the latest version number, sending nothing about you, your campus or your session. You can turn it off.
 - The app never opens or runs the files it downloads.
 - Honest identification: requests carry the `Aulari/<version>` User-Agent; the app does not pretend to be the official Moodle app.
 - Limits you should know: the system credential store (Windows Credential Manager, macOS Keychain) protects the token from plain-text copies and backups, but not from malware running as your own user. On some sites (e-aules included) students cannot revoke the token from their profile; it expires by itself after a while.

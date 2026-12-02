@@ -40,6 +40,11 @@ class Settings:
     year_folder: str = ""  # folder of the active academic year; '' = '2026-27' (RF20)
     campus_subfolder: str = ""  # folder for the campus material in each course; '' = none
     space_style: str = ""  # '' keeps spaces in the names Aulari creates; '_' or '-' (RF21)
+    check_updates: bool = True  # ask GitHub once a day for a newer version (updates.py)
+    last_update_check: float = 0.0  # Unix time of the last check
+    # Program the automatic sync task runs (D7); if Aulari now runs from another
+    # place (installed instead of unzipped), the task is created again.
+    auto_sync_program: str = ""
     # Other academic year sites (RF19): dicts with site_url, user_id,
     # selected_courses, known_courses and year_folder. The active site uses
     # the fields above.
@@ -98,6 +103,11 @@ def settings_from_dict(data: dict) -> Settings:
         result.auto_sync_hours = data["auto_sync_hours"]
     result.year_folder = _text(data.get("year_folder"))
     result.campus_subfolder = _text(data.get("campus_subfolder"))
+    if isinstance(data.get("check_updates"), bool):
+        result.check_updates = data["check_updates"]
+    if isinstance(data.get("last_update_check"), (int, float)):
+        result.last_update_check = float(data["last_update_check"])
+    result.auto_sync_program = _text(data.get("auto_sync_program"))
     if data.get("space_style") in organizer.SPACE_STYLES:
         result.space_style = data["space_style"]
     if isinstance(data.get("other_sites"), list):

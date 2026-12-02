@@ -142,7 +142,7 @@ Verificado en el código fuente de Moodle 4.5 (ver §10):
 - **Sin IA en el núcleo.**
 - **Robustez:** un fallo en un archivo o curso no detiene la sincronización.
 - **Logs:** pueden contener IDs y nombres de archivo; nunca el token, el nombre o el correo del usuario, ni respuestas completas. Rotación en la carpeta de datos de la app.
-- **Privacidad:** sin telemetría; los datos solo se guardan en el equipo. Si se añade la búsqueda de actualizaciones, avisar de que contacta con GitHub.
+- **Privacidad:** sin telemetría; los datos solo se guardan en el equipo. **Aviso de versiones nuevas** (2026-12-02, `updates.py`): al abrir la ventana, como mucho una vez al día, se pide a `api.github.com` la última versión publicada (sin datos del usuario, el campus ni el token; User-Agent honesto) y, si es más nueva, se ofrece abrir su página. La app no descarga ni ejecuta nada. Se puede desactivar en la ventana, y el README lo explica.
 - **Seguridad de `keyring`:** protege contra el texto plano y las copias de seguridad, no contra malware del mismo usuario. Documentarlo en el README.
 
 ## 10. Hallazgos verificados
@@ -307,7 +307,7 @@ Todas las funciones responden a un estudiante en e-aules:
 - **Normativa TIC de la UAB** (https://uab.cat/doc/TR_normativa_TIC): cuentas personales e intransferibles (art. 46.4), no dejar el acceso desprotegido (art. 47.1.b), no saltarse restricciones (art. 47.1.d), material solo para matriculados (art. 38). Consecuencias: nunca modo multiusuario ni credenciales ajenas, el token no se exporta y nunca se falsea el User-Agent.
 - **Derechos de autor:** precedente de CEDRO contra la UAB (2013) por material del Campus Virtual. El README y la primera ejecución avisan del uso personal; las capturas y los issues nunca muestran material ni nombres reales.
 - **Licencia:** MIT, con `THIRD_PARTY_LICENSES` en el ejecutable. Dependencias fijadas con hashes (`pip-compile --generate-hashes`) y Dependabot.
-- **Ejecutable:** compilado en GitHub Actions (no en un PC personal), PyInstaller `--onedir`, SHA-256 y atestación de procedencia publicados. Firma gratuita: solicitar SignPath Foundation (la firma de Azure no acepta particulares de España). Comprobar `keyring.get_keyring()` dentro del ejecutable.
+- **Ejecutable:** compilado en GitHub Actions (no en un PC personal), PyInstaller `--onedir`, SHA-256 y atestación de procedencia publicados. **Instalador de Windows** (decidido el 2026-12-02 en lugar de `--onefile`, que da más falsos positivos de antivirus y arranca más lento): Inno Setup (`packaging/aulari.iss`, preinstalado en los ordenadores de GitHub Actions) empaqueta `dist/Aulari` en `Aulari-Setup-<versión>.exe`; instalación por usuario sin administrador en `%LOCALAPPDATA%\Programs\Aulari`, menú Inicio, desinstalador (que borra la tarea de sincronización automática) y actualización instalando encima (`AppId` fijo). Se sigue publicando el `.zip`. Si la app pasa a ejecutarse desde otro sitio (del zip al instalado), vuelve a crear la tarea de D7 para que apunte a ella. Firma gratuita: solicitar SignPath Foundation (la firma de Azure no acepta particulares de España). Comprobar `keyring.get_keyring()` dentro del ejecutable.
 - **Donaciones:** consultar a un gestor antes de activarlas; no ofrecer nada a cambio.
 - **Nombre:** ver D5.
 

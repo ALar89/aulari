@@ -8,6 +8,7 @@ network are meant to run in a worker thread (CLAUDE.md section 3).
 import functools
 import logging
 import sqlite3
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -17,7 +18,7 @@ from pathlib import Path, PurePosixPath
 import keyring.errors
 import requests
 
-from aulari import auth, calendar_export, extras, news, organizer, scheduler
+from aulari import auth, calendar_export, extras, news, organizer, scheduler, updates
 from aulari.calendar_export import CalendarRequest, export_calendar
 from aulari.config import Settings, load_settings, save_settings
 from aulari.moodle_client import MoodleClient, MoodleError
@@ -394,6 +395,48 @@ class CampusApp:
         else:
             scheduler.enable(hours, runner)
         self.settings.auto_sync_hours = hours
+        self.settings.auto_sync_program = scheduler.background_command()[0] if hours else ""
+        self.save()
+
+    def refresh_auto_sync(self, runner: scheduler.Runner = scheduler.run_command) -> bool:
+        """Create the automatic sync task again if Aulari now runs from another place.
+
+        Moving from the unzipped folder to the installed program (or the other
+        way round) would leave the task running the old copy. Only the packaged
+        Windows app does this, so a development run never repoints the task.
+        Returns True if the task was created again.
+
+        Raises: SchedulerError if the Task Scheduler refuses; OSError when saving.
+        """
+        result = False
+        program = scheduler.background_command()[0]
+        packaged = getattr(sys, "frozen", False) and sys.platform == "win32"
+        hours = self.settings.auto_sync_hours
+        if packaged and hours > 0 and program != self.settings.auto_sync_program:
+            self.set_auto_sync(hours, runner)
+            result = True
+        return result
+
+    # --- new versions ----------------------------------------------------
+
+    def update_check_due(self, now: float) -> bool:
+        """Return True if the window should ask GitHub for a newer version now."""
+        result = self.settings.check_updates and updates.is_due(
+            self.settings.last_update_check, now
+        )
+        return result
+
+    def record_update_check(self, now: float) -> None:
+        """Remember when the last check happened (it runs at most once a day).
+
+        Raises: OSError when saving.
+        """
+        self.settings.last_update_check = now
+        self.save()
+
+    def set_check_updates(self, enabled: bool) -> None:
+        """Turn the daily check for new versions on or off. Raises: OSError."""
+        self.settings.check_updates = enabled
         self.save()
 
     def set_language_preference(self, language: str) -> None:

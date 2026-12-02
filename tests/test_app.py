@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest import mock
 
 import keyring
 from keyring.backend import KeyringBackend
@@ -804,6 +805,38 @@ class AutoSyncSettingTests(AppTestCase):
         self.app.set_auto_sync(0, runner)
         self.assertEqual(self.app.settings.auto_sync_hours, 0)
         self.assertEqual(calls, ["/Create", "/Query", "/Delete"])
+
+    def test_task_follows_the_program(self) -> None:
+        """Run from another place (installed instead of unzipped), the task is created again."""
+        calls = []
+
+        def runner(arguments: list[str]) -> subprocess.CompletedProcess:
+            """Record the call and succeed."""
+            calls.append(arguments[1])
+            return subprocess.CompletedProcess(arguments, 0, "", "")
+
+        self.app.set_auto_sync(24, runner)
+        self.app.settings.auto_sync_program = "C:/old/Aulari.exe"
+        with mock.patch("sys.frozen", True, create=True), mock.patch("sys.platform", "win32"):
+            self.assertTrue(self.app.refresh_auto_sync(runner))
+            self.assertFalse(self.app.refresh_auto_sync(runner))  # already up to date
+        self.assertEqual(calls, ["/Create", "/Create"])
+        self.app.settings.auto_sync_program = "C:/old/Aulari.exe"
+        self.assertFalse(self.app.refresh_auto_sync(runner))  # development run: untouched
+
+
+class UpdateSettingTests(AppTestCase):
+    """The daily check for new versions (updates.py)."""
+
+    def test_due_once_a_day_and_can_be_turned_off(self) -> None:
+        """The check is due once a day; turned off, never; both are saved."""
+        day = 24 * 60 * 60
+        self.assertTrue(self.app.update_check_due(10.0 * day))
+        self.app.record_update_check(10.0 * day)
+        self.assertFalse(self.app.update_check_due(10.5 * day))
+        self.assertTrue(self.app.update_check_due(11.0 * day))
+        self.app.set_check_updates(False)
+        self.assertFalse(CampusApp(self.app.app_dir).update_check_due(20.0 * day))
 
 
 if __name__ == "__main__":

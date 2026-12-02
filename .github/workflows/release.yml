@@ -54,13 +54,29 @@ jobs:
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           "$hash  $zip" | Out-File -Encoding ascii "$zip.sha256"
           "ZIP=$zip" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Build the installer (Inno Setup, preinstalled on the runner)
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" "/DAppVersion=$version" packaging/aulari.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          $setup = "Aulari-Setup-${{ github.ref_name }}.exe"
+          Move-Item "dist/$setup" $setup
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          "$hash  $setup" | Out-File -Encoding ascii "$setup.sha256"
+          "SETUP=$setup" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: ${{ env.ZIP }}
+          subject-path: |
+            ${{ env.ZIP }}
+            ${{ env.SETUP }}
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" "${{ env.ZIP }}" "${{ env.ZIP }}.sha256" --generate-notes
+        run: >-
+          gh release create "${{ github.ref_name }}"
+          "${{ env.SETUP }}" "${{ env.SETUP }}.sha256"
+          "${{ env.ZIP }}" "${{ env.ZIP }}.sha256" --generate-notes
 
   # macOS app (Apple Silicon) in a .dmg, added to the release the Windows job
   # created. It runs after it, so a macOS failure never blocks the Windows release.

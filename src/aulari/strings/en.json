@@ -149,6 +149,8 @@
   "site_skipped_no_session": "Not logged in: open this year and log in.",
   "language_label": "Language:",
   "auto_sync_label": "Sync automatically",
+  "update_available": "A new version of Aulari is available ({version}); you have {current}. Open the download page?",
+  "check_updates_label": "Tell me about new versions",
   "auto_every_24": "once a day",
   "auto_every_12": "every 12 hours",
   "auto_every_6": "every 6 hours",

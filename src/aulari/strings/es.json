@@ -149,6 +149,8 @@
   "site_skipped_no_session": "Sin sesión iniciada: entra en este curso e inicia sesión.",
   "language_label": "Idioma:",
   "auto_sync_label": "Sincronizar automáticamente",
+  "update_available": "Hay una versión nueva de Aulari ({version}); tienes la {current}. ¿Quieres abrir la página de descarga?",
+  "check_updates_label": "Avisarme de versiones nuevas",
   "auto_every_24": "una vez al día",
   "auto_every_12": "cada 12 horas",
   "auto_every_6": "cada 6 horas",

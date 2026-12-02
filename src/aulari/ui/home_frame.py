@@ -233,6 +233,13 @@ class HomeFrame(ttk.Frame):
         )
         self._auto_box.pack(side="left", padx=(PADDING // 2, 0))
         self._auto_box.bind("<<ComboboxSelected>>", self._auto_changed)
+        self._check_updates = tk.BooleanVar(value=self._app.settings.check_updates)
+        ttk.Checkbutton(
+            auto_row,
+            text=text("check_updates_label"),
+            variable=self._check_updates,
+            command=self._check_updates_changed,
+        ).pack(side="left", padx=(PADDING, 0))
 
     def _set_busy(self, busy: bool, syncing: bool = False) -> None:
         """Enable or disable the controls while a background task runs."""
@@ -473,6 +480,13 @@ class HomeFrame(ttk.Frame):
                 NewsWindow(self, path)
             except OSError as error:
                 self._status.set(error_message(error))
+
+    def _check_updates_changed(self) -> None:
+        """Save whether to ask GitHub once a day for a newer version."""
+        try:
+            self._app.set_check_updates(self._check_updates.get())
+        except OSError as error:
+            self._status.set(error_message(error))
 
     def _auto_changed(self, _event: tk.Event | None = None) -> None:
         """Create, change or delete the automatic sync task (D7)."""
