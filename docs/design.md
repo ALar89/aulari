@@ -291,12 +291,12 @@ Todas las funciones responden a un estudiante en e-aules:
 - La lista de asignaturas se recarga después de sincronizar (botones de carpeta en la primera sincronización).
 - Publicada el 2026-12-02: `Aulari-v0.6.0-windows.zip` (18 MB, `185d3ac1…29f2407d`) y `Aulari-v0.6.0-macos-arm64.dmg` (19 MB, `fc00e1fe…c4ccc8d`), cada uno con su `.sha256` y su atestación de procedencia, comprobadas en la API de GitHub.
 
-### Versión 0.7.0 (2026-12-02)
+### Versión 0.7.1 (2026-12-02)
 
-- Instalador de Windows (`Aulari-Setup-v0.7.0.exe`, Inno Setup) además del `.zip`. Probado por el usuario el 2026-12-02 con una compilación local: instala sin administrador, cierra Aulari al instalar encima, y al desinstalar y reinstalar se conservan sesiones, configuración y archivos, y la tarea de sincronización automática se vuelve a crear.
+- Instalador de Windows (`Aulari-Setup-v0.7.1.exe`, Inno Setup) además del `.zip`. Probado por el usuario el 2026-12-02 con una compilación local: instala sin administrador, cierra Aulari al instalar encima, y al desinstalar y reinstalar se conservan sesiones, configuración y archivos, y la tarea de sincronización automática se vuelve a crear.
 - Aviso de versión nueva al abrir la ventana (Windows y macOS), como mucho una vez al día, desactivable.
 - `ruff` 0.17.6 y `pip-tools` 7.7.0; los pasos de Windows del CI y de la publicación se ejecutan con bash.
-- El primer intento de publicar la 0.7.0 (etiqueta del 2026-12-02) falló, sin publicar nada, al generar `THIRD_PARTY_LICENSES`: el Python 3.14.10 de GitHub no trae `tk8.6`. Corregido guardando la licencia de Tcl/Tk en `packaging/licenses/` y vuelto a publicar.
+- Se publica como 0.7.1: los dos intentos de publicar la 0.7.0 (etiqueta `v0.7.0`, 2026-12-02) fallaron sin publicar nada al generar `THIRD_PARTY_LICENSES`, porque el Python 3.14.10 de GitHub no trae la licencia de Tk. Corregido guardando ese texto en `packaging/licenses/`. La etiqueta `v0.7.0` se deja en GitHub, sin versión.
 
 ### Caronte (caronte.uab.cat, verificado el 2026-12-02)
 
