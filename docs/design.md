@@ -284,6 +284,12 @@ Todas las funciones responden a un estudiante en e-aules:
 - El registro pasa al esquema 4 (nombres originales); se migra solo al abrirlo.
 - Publicada el 2026-11-10: `Aulari-v0.5.0-windows.zip` (18 MB, `d34191b5…4243c65fe`) y `Aulari-v0.5.0-macos-arm64.dmg` (19 MB, `6beb38c9…6094e89e`), cada uno con su `.sha256` y su atestación de procedencia, comprobadas en la API de GitHub.
 
+### Versión 0.6.0 (2026-12-02)
+
+- Caronte como segundo sitio: inicio de sesión con contraseña (D9), carpeta con el nombre del host (D6) y un `.url` a cada actividad VPL (D10, probado por el usuario: abre el ejercicio en el navegador). Código propio basado en la PR #8 de Araam07, que figura como coautor.
+- Un `sync.lock` abandonado se borra solo, y la sincronización automática avisa si un sitio no se ha podido sincronizar.
+- La lista de asignaturas se recarga después de sincronizar (botones de carpeta en la primera sincronización).
+
 ### Caronte (caronte.uab.cat, verificado el 2026-12-02)
 
 - **Configuración pública** (`poc/public_config.py`, respuesta grabada fuera del repositorio): `wwwroot` `https://caronte.uab.cat` (HTTPS, sin año en la ruta), `enablewebservices` y `enablemobilewebservice` 1, `typeoflogin` 1, sin proveedores de identidad, `tool_mobile_disabledfeatures` vacío, `guestlogin` 1, `registerauth` `email` (permite crear cuentas). No devuelve `release`, `version` ni `tool_mobile_qrcodetype`, lo que encaja con Moodle 3.11 (en 3.11 `get_public_config` no los incluye; la PR #8 lo confirma por el enlace de ayuda).
