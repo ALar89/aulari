@@ -1,10 +1,11 @@
-# Weekly update proposals for pinned Python packages and GitHub Actions.
+# Weekly update proposals for GitHub Actions.
+#
+# Python packages are not included: Dependabot compiles requirements-dev.txt
+# on Linux, which drops the Windows-only packages (pywin32-ctypes, pefile,
+# colorama) and adds Linux-only ones (PRs #5 and #7, 2026-12-02). They are
+# upgraded by hand on Windows with pip-compile (CLAUDE.md section 5).
 version: 2
 updates:
-  - package-ecosystem: pip
-    directory: "/"
-    schedule:
-      interval: weekly
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

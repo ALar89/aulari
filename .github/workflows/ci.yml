@@ -11,6 +11,12 @@ permissions:
 jobs:
   test:
     runs-on: windows-latest
+    # Bash stops at the first failing command; in PowerShell only the last
+    # command of a step counted, so a failed install showed up later as
+    # 'ruff is not recognized' (Dependabot PRs #5 and #7, 2026-12-02).
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
