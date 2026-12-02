@@ -289,6 +289,7 @@ Todas las funciones responden a un estudiante en e-aules:
 - Caronte como segundo sitio: inicio de sesión con contraseña (D9), carpeta con el nombre del host (D6) y un `.url` a cada actividad VPL (D10, probado por el usuario: abre el ejercicio en el navegador). Código propio basado en la PR #8 de Araam07, que figura como coautor.
 - Un `sync.lock` abandonado se borra solo, y la sincronización automática avisa si un sitio no se ha podido sincronizar.
 - La lista de asignaturas se recarga después de sincronizar (botones de carpeta en la primera sincronización).
+- Publicada el 2026-12-02: `Aulari-v0.6.0-windows.zip` (18 MB, `185d3ac1…29f2407d`) y `Aulari-v0.6.0-macos-arm64.dmg` (19 MB, `fc00e1fe…c4ccc8d`), cada uno con su `.sha256` y su atestación de procedencia, comprobadas en la API de GitHub.
 
 ### Caronte (caronte.uab.cat, verificado el 2026-12-02)
 
