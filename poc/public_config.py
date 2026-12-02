@@ -45,7 +45,7 @@ SUMMARY_FIELDS = [
     "version",
     "typeoflogin",
     "launchurl",
-    "qrcodetype",
+    "tool_mobile_qrcodetype",
     "tool_mobile_disabledfeatures",
     "warnings",
 ]
@@ -107,7 +107,7 @@ def describe_value(field: str, value: object) -> str:
     result = json.dumps(value, ensure_ascii=False)
     if field == "typeoflogin":
         result = f"{value} = {TYPE_OF_LOGIN.get(value, 'unknown')}"
-    elif field == "qrcodetype":
+    elif field == "tool_mobile_qrcodetype":
         result = f"{value} = {QR_CODE_TYPE.get(value, 'unknown')}"
     return result
 

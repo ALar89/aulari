@@ -43,9 +43,8 @@ PADDING = 12
 
 
 def site_label(site_url: str) -> str:
-    """Return the academic year of a site ('2026-27'), or its URL if it has none."""
-    year = organizer.academic_year_from_site(site_url)
-    result = year if year is not None else site_url
+    """Return the academic year of a site ('2026-27'), or its host if it has none (D6)."""
+    result = organizer.site_label(site_url)
     return result
 
 
@@ -350,7 +349,7 @@ class HomeFrame(ttk.Frame):
 
     def _year_folder_text(self) -> str:
         """Return the label of the academic year folder button."""
-        result = text("year_folder_button", name=self._app.year_folder() or "?")
+        result = text("year_folder_button", name=self._app.year_folder())
         return result
 
     def _subfolder_text(self) -> str:
@@ -361,19 +360,18 @@ class HomeFrame(ttk.Frame):
 
     def _ask_year_folder(self) -> None:
         """Ask for the folder name of this academic year and rename it (RF20)."""
-        year = organizer.academic_year_from_site(self._app.settings.site_url)
+        year = organizer.site_label(self._app.settings.site_url)
         current = self._app.year_folder()
-        if year is not None and current is not None:
-            new_name = simpledialog.askstring(
-                text("app_title"),
-                text("year_folder_prompt", year=year),
-                initialvalue=current,
-                parent=self,
-            )
-            if new_name is not None and new_name.strip() != current:
-                self._set_busy(True)
-                task = functools.partial(self._app.rename_year_folder, new_name)
-                self._worker.start(task, self._year_folder_done, self._task_failed)
+        new_name = simpledialog.askstring(
+            text("app_title"),
+            text("year_folder_prompt", year=year),
+            initialvalue=current,
+            parent=self,
+        )
+        if new_name is not None and new_name.strip() != current:
+            self._set_busy(True)
+            task = functools.partial(self._app.rename_year_folder, new_name)
+            self._worker.start(task, self._year_folder_done, self._task_failed)
 
     def _year_folder_done(self, name: object) -> None:
         """Main thread: the academic year folder was renamed."""

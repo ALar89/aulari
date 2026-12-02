@@ -64,9 +64,18 @@ class FakeSession:
         self.headers = {}
         self.closed = False
 
-    def post(self, url: str, data: dict, timeout: float, stream: bool = False) -> FakeResponse:
-        """Record the request and return the next queued response."""
-        self.calls.append({"url": url, "data": data, "timeout": timeout, "stream": stream})
+    def post(self, url: str, data: dict | str, timeout: float, **options: object) -> FakeResponse:
+        """Record the request (stream, headers, allow_redirects...) and return the next response."""
+        self.calls.append(
+            {
+                "url": url,
+                "data": data,
+                "timeout": timeout,
+                "stream": options.get("stream", False),
+                "headers": options.get("headers"),
+                "allow_redirects": options.get("allow_redirects", True),
+            }
+        )
         return self.responses.pop(0)
 
     def close(self) -> None:
@@ -211,6 +220,69 @@ class DownloadTests(unittest.TestCase):
             with self.assertRaises(InvalidTokenError):
                 client.download(FILE_URL, target)
             self.assertFalse(target.exists())
+
+
+class PublicConfigTests(unittest.TestCase):
+    """Tests for public_config() (no token, D9)."""
+
+    def test_returns_the_data_without_a_token(self) -> None:
+        """The no-login AJAX endpoint is used and no token is sent."""
+        answer = [{"error": False, "data": {"typeoflogin": 1}}]
+        client, session, _ = make_client([json_response(answer)])
+        self.assertEqual(client.public_config(), {"typeoflogin": 1})
+        call = session.calls[0]
+        self.assertEqual(call["url"], SITE + "/lib/ajax/service-nologin.php")
+        self.assertNotIn(TOKEN, call["data"])
+        self.assertIn("tool_mobile_get_public_config", call["data"])
+
+    def test_error_answer_raises(self) -> None:
+        """A Moodle error in the answer becomes MoodleError."""
+        answer = [{"error": True, "exception": {"errorcode": "x", "message": "m"}}]
+        client, _, _ = make_client([json_response(answer)])
+        with self.assertRaises(MoodleError):
+            client.public_config()
+
+
+class RequestTokenTests(unittest.TestCase):
+    """Tests for request_token() (login/token.php, D9)."""
+
+    def test_returns_only_the_token(self) -> None:
+        """POST body, no redirects followed, private token dropped."""
+        answer = {"token": TOKEN, "privatetoken": "p" * 64}
+        client, session, _ = make_client([json_response(answer)])
+        self.assertEqual(client.request_token("alu", "s3cret"), TOKEN)
+        call = session.calls[0]
+        self.assertEqual(call["url"], SITE + "/login/token.php")
+        self.assertEqual(
+            call["data"], {"username": "alu", "password": "s3cret", "service": "moodle_mobile_app"}
+        )
+        self.assertFalse(call["allow_redirects"])
+
+    def test_wrong_password(self) -> None:
+        """'invalidlogin' becomes MoodleError, and the message has no password."""
+        answer = {"error": "Invalid login, please try again", "errorcode": "invalidlogin"}
+        client, _, _ = make_client([json_response(answer)])
+        with self.assertRaises(MoodleError) as context:
+            client.request_token("alu", "s3cret")
+        self.assertEqual(context.exception.errorcode, "invalidlogin")
+        self.assertNotIn("s3cret", str(context.exception))
+
+    def test_redirect_and_http_are_refused(self) -> None:
+        """A redirect is an error, and a site without HTTPS never gets the password."""
+        client, _, _ = make_client([FakeResponse(302, b"", {"Location": "https://evil.test"})])
+        with self.assertRaises(requests.HTTPError):
+            client.request_token("alu", "s3cret")
+        session = FakeSession([])
+        plain = MoodleClient("http://moodle.example.test", "", session=session)
+        with self.assertRaises(ValueError):
+            plain.request_token("alu", "s3cret")
+        self.assertEqual(session.calls, [])
+
+    def test_answer_without_token(self) -> None:
+        """An answer with no token string raises ValueError."""
+        client, _, _ = make_client([json_response({"privatetoken": "x"})])
+        with self.assertRaises(ValueError):
+            client.request_token("alu", "s3cret")
 
 
 class ContextManagerTests(unittest.TestCase):

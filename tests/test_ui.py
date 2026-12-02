@@ -41,6 +41,7 @@ class ErrorMessageTests(unittest.TestCase):
             (SyncLockedError("locked"), text("error_locked_short")),
             (keyring.errors.KeyringError("x"), text("error_keyring")),
             (ValueError("Signature mismatch"), text("login_invalid_redirect")),
+            (MoodleError("invalidlogin", "Invalid login"), text("login_password_wrong")),
             (RuntimeError("bug"), text("error_unexpected")),
         ]
         for error, expected in cases:
@@ -157,6 +158,80 @@ class LoginFrameMacTests(unittest.TestCase):
             self.assertIsNone(frame._copy_button)
             self.assertFalse(frame._manual_visible)
             frame.destroy()
+
+
+class PasswordLoginApp(FakeLoginApp):
+    """A campus that only allows username and password (typeoflogin 1, D9)."""
+
+    def __init__(self, app_dir: Path) -> None:
+        """Start with no password login yet."""
+        super().__init__(app_dir)
+        self.logins = []
+
+    def needs_password_login(self) -> bool:
+        """This site refuses the browser login."""
+        return True
+
+    def finish_password_login(self, username: str, password: str) -> int:
+        """Record the login and return a user id."""
+        self.logins.append((username, password))
+        return 42
+
+
+class LoginFramePasswordTests(unittest.TestCase):
+    """The username and password form of LoginFrame (D9)."""
+
+    def setUp(self) -> None:
+        """Create a hidden root and the frame, or skip without a display."""
+        try:
+            self.root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("No display available for Tkinter")
+        self.root.withdraw()
+        self.folder = tempfile.TemporaryDirectory()
+        self.app = PasswordLoginApp(Path(self.folder.name))
+        self.logged_in = []
+        self.frame = LoginFrame(
+            self.root, self.app, Worker(self.root), lambda: self.logged_in.append(True)
+        )
+
+    def tearDown(self) -> None:
+        """Destroy the root window and delete the folder."""
+        self.root.destroy()
+        self.folder.cleanup()
+
+    def pump_until(self, condition: object) -> None:
+        """Run the event loop until condition() is true or time runs out."""
+
+        def check() -> None:
+            """Stop when the condition holds, otherwise check again soon."""
+            if condition():
+                self.root.quit()
+            else:
+                self.root.after(20, check)
+
+        self.root.after(TIMEOUT_MS, self.root.quit)
+        self.root.after(20, check)
+        self.root.mainloop()
+
+    def test_form_appears_and_password_is_cleared(self) -> None:
+        """'Open browser' shows the form; logging in empties the password field at once."""
+        self.frame._browser_button.invoke()
+        self.pump_until(lambda: self.frame._password_visible)
+        self.assertTrue(self.frame._password_visible)
+        self.assertEqual(self.app.attempts, 0)  # no launch.php attempt
+        self.frame._username.insert(0, " alu ")
+        self.frame._password.insert(0, "s3cret")
+        self.frame._password_button.invoke()
+        self.assertEqual(self.frame._password.get(), "")
+        self.pump_until(lambda: self.logged_in)
+        self.assertEqual(self.app.logins, [("alu", "s3cret")])
+
+    def test_missing_fields(self) -> None:
+        """Without username or password nothing is sent."""
+        self.frame._password_login()
+        self.assertEqual(self.frame._status.get(), text("login_password_missing"))
+        self.assertEqual(self.app.logins, [])
 
 
 class SystemTextTests(unittest.TestCase):

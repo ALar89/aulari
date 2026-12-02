@@ -8,6 +8,12 @@ Flow verified on e-aules in phase 1 (docs/design.md sections 4 and 10):
    and returns only the token (the private token is discarded).
 4. login() validates the token with site_info and stores it in the keyring.
 
+Sites whose public config says typeoflogin 1 refuse launch.php, even right
+after logging in on the web (verified on caronte.uab.cat, design.md section
+10, decision D9). password_login() gets the token from login/token.php with
+the user's username and password instead; the password is never stored or
+logged, and the token is checked and stored in the same way.
+
 The token is never logged, printed or written to disk.
 """
 
@@ -29,6 +35,7 @@ TOKEN_MARKER = "token="
 TOKEN_SEPARATOR = ":::"
 MIN_TOKEN_PARTS = 2
 PASSPORT_BYTES = 16
+LOGIN_VIA_APP = 1  # public config 'typeoflogin': username and password, no browser (D9)
 _TOKEN_FORMAT = re.compile(r"[A-Za-z0-9]{16,128}")
 _BASE64_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")
 
@@ -180,6 +187,43 @@ def login(
     """
     clean_site = site_url.rstrip("/")
     token = parse_launch_redirect(pasted_url, clean_site, passport)
+    result = _check_and_store(clean_site, token, client_factory)
+    return result
+
+
+def password_login(
+    site_url: str,
+    username: str,
+    password: str,
+    client_factory: Callable[[str, str], MoodleClient] = MoodleClient,
+) -> int:
+    """Get a token with username and password, check it, store it; return the user id.
+
+    Only for sites that allow no browser login (typeoflogin 1, D9). The
+    password is used for this one request and is not stored or logged.
+
+    Raises: ValueError if the site is not HTTPS, the token has an unexpected
+    format or belongs to another site; MoodleError ('invalidlogin' for a
+    wrong username or password) or requests.RequestException;
+    keyring.errors.KeyringError when storing.
+    """
+    clean_site = site_url.rstrip("/")
+    with client_factory(clean_site, "") as client:
+        token = client.request_token(username, password)
+    if not _TOKEN_FORMAT.fullmatch(token):
+        raise ValueError("The token has an unexpected format")
+    result = _check_and_store(clean_site, token, client_factory)
+    return result
+
+
+def _check_and_store(
+    clean_site: str, token: str, client_factory: Callable[[str, str], MoodleClient]
+) -> int:
+    """Validate a token with site_info, store it in the keyring and return the user id.
+
+    Raises: ValueError if the token belongs to another site; InvalidTokenError,
+    MoodleError or requests.RequestException; keyring.errors.KeyringError.
+    """
     with client_factory(clean_site, token) as client:
         site_info = client.call("core_webservice_get_site_info")
     if str(site_info.get("siteurl", "")).rstrip("/") != clean_site:

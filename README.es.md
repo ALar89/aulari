@@ -12,7 +12,7 @@ Aulari es una aplicación de escritorio para estudiantes. Descarga los archivos 
 
 ## Funciones
 
-- **Inicio de sesión con el sistema de acceso de tu universidad** (por ejemplo, CAS): inicias sesión en tu propio navegador y, en Windows, la aplicación recibe la sesión sola (en macOS, de momento, copias una dirección a mano; ver más abajo). Nunca se escribe ninguna contraseña en la aplicación.
+- **Inicio de sesión con el sistema de acceso de tu universidad** (por ejemplo, CAS): inicias sesión en tu propio navegador y, en Windows, la aplicación recibe la sesión sola (en macOS, de momento, copias una dirección a mano; ver más abajo). No se escribe ninguna contraseña en la aplicación, salvo en los campus que no permiten iniciar sesión con el navegador (como Caronte): allí la aplicación pide tu usuario y contraseña, los envía solo a ese campus por HTTPS y nunca los guarda.
 - **Carpetas ordenadas**: `<destino>/<curso académico>/<asignatura>/<NN - sección>/`, con alias cortos de asignatura (`Camps i Ones Electromagnètiques` → `CiOE`) que puedes cambiar.
 - **Se adapta a las carpetas que ya tienes**: cambia el nombre de la carpeta de cada curso académico (`2026-27` → `2n Curs`) y, si quieres, guarda el material del campus en una subcarpeta de cada asignatura (`BD/Campus/`), al lado de tus apuntes. Puedes cambiar las dos cosas cuando quieras; Aulari solo mueve lo que descargó.
 - **Nombres con o sin espacios**: tal como vienen (`01 - Tema 1/Tema 5.pdf`) o con `_` o `-` en su lugar (`01_Tema_1/Tema_5.pdf`). Cambiarlo después renombra lo ya descargado, y volver atrás recupera los nombres originales.

@@ -4,7 +4,7 @@ from aulari.app import CourseChoice, Deadline, SiteSyncResult, SyncResult
 from aulari.background import BackgroundOutcome
 from aulari.extras import Announcement, CourseGrade, GradeItem, SubmissionRow
 from aulari.log_filter import redact
-from aulari.organizer import academic_year_from_site, to_local_time
+from aulari.organizer import site_label, to_local_time
 from aulari.sync import Progress
 from aulari.texts import text
 from aulari.ui.messages import error_message
@@ -81,7 +81,7 @@ def sync_all_text(results: list[SiteSyncResult]) -> str:
     """Return the summary of 'sync all': one block per academic year."""
     blocks = []
     for item in results:
-        label = academic_year_from_site(item.site_url) or item.site_url
+        label = site_label(item.site_url)
         if item.result is not None:
             body = summary_text(item.result)
         elif item.skipped_key:
@@ -172,7 +172,7 @@ def notice_text(outcome: BackgroundOutcome) -> str:
     if parts:
         lines.append(", ".join(parts) + ".")
     for site_url in outcome.expired_sites:
-        label = academic_year_from_site(site_url) or site_url
+        label = site_label(site_url)
         lines.append(text("notice_session_expired", site=label))
     result = redact(NEWLINE.join(lines))
     return result

@@ -196,8 +196,8 @@ def clean_folder_name(name: str) -> str:
 
 
 def site_year_dir(site: dict) -> str:
-    """Return the academic year folder name of a saved site ('' if it has no year)."""
-    result = site["year_folder"] or organizer.academic_year_from_site(site["site_url"]) or ""
+    """Return the academic year folder name of a saved site (its host if it has no year)."""
+    result = site["year_folder"] or organizer.site_label(site["site_url"])
     return result
 
 
@@ -315,15 +315,16 @@ class CampusApp:
             self.save()
 
     def add_site(self, site_url: str) -> None:
-        """Add a new academic year site and make it active (the user then logs in).
+        """Add a new site and make it active (the user then logs in).
 
-        Raises: AppError('error_site_exists' or 'error_no_year'); OSError.
+        A site may be another academic year of e-aules or another campus
+        without a year in its URL, such as caronte.uab.cat (D6).
+
+        Raises: AppError('error_site_exists'); OSError.
         """
         clean = site_url.strip().rstrip("/")
         if clean in self.sites():
             raise AppError("error_site_exists")
-        if organizer.academic_year_from_site(clean) is None:
-            raise AppError("error_no_year")
         self.settings.other_sites.append(self._active_site())
         self._load_site(
             {
@@ -431,12 +432,39 @@ class CampusApp:
         requests.RequestException; keyring.errors.KeyringError.
         """
         result = auth.login(self.settings.site_url, pasted_url, passport, self._client_factory)
-        if result != self.settings.user_id:
+        self._set_user(result)
+        return result
+
+    def needs_password_login(self) -> bool:
+        """Return True if the site only allows username and password (typeoflogin 1, D9).
+
+        Raises: MoodleError or requests.RequestException if the public config
+        cannot be read (the interface then tries the browser, as before).
+        """
+        with self._client_factory(self.settings.site_url, "") as client:
+            config = client.public_config()
+        result = config.get("typeoflogin") == auth.LOGIN_VIA_APP
+        return result
+
+    def finish_password_login(self, username: str, password: str) -> int:
+        """Log in with username and password, store the token and return the user id (D9).
+
+        Raises: ValueError; MoodleError ('invalidlogin' for a wrong username or
+        password); requests.RequestException; keyring.errors.KeyringError.
+        """
+        result = auth.password_login(
+            self.settings.site_url, username, password, self._client_factory
+        )
+        self._set_user(result)
+        return result
+
+    def _set_user(self, user_id: int) -> None:
+        """Remember the logged-in user; another user starts with an empty selection."""
+        if user_id != self.settings.user_id:
             self.settings.selected_courses = []
             self.settings.known_courses = []
-        self.settings.user_id = result
+        self.settings.user_id = user_id
         self.save()
-        return result
 
     def logout(self) -> None:
         """Delete the token from this computer (RF2).
@@ -515,14 +543,12 @@ class CampusApp:
 
     # --- folders and news ----------------------------------------------
 
-    def year_folder(self) -> str | None:
+    def year_folder(self) -> str:
         """Return the folder name of the active academic year ('2026-27' by default, RF20).
 
-        None if the site URL has no academic year.
+        A site without a year in its URL uses its host ('caronte.uab.cat', D6).
         """
-        result = organizer.academic_year_from_site(self.settings.site_url)
-        if result is not None and self.settings.year_folder:
-            result = self.settings.year_folder
+        result = self.settings.year_folder or organizer.site_label(self.settings.site_url)
         return result
 
     def course_folder(self, choice: CourseChoice) -> Path | None:
@@ -532,7 +558,7 @@ class CampusApp:
         """
         result = None
         year_dir = self.year_folder()
-        if choice.alias and year_dir is not None and self.settings.destination:
+        if choice.alias and self.settings.destination:
             folder = Path(self.settings.destination) / year_dir / choice.alias
             if folder.is_dir():
                 result = folder
@@ -542,7 +568,7 @@ class CampusApp:
         """Return Novedades.txt of the current academic year, or None if there is none yet."""
         result = None
         year_dir = self.year_folder()
-        if year_dir is not None and self.settings.destination:
+        if self.settings.destination:
             path = news.news_path(Path(self.settings.destination), year_dir)
             if path.is_file():
                 result = path
@@ -596,10 +622,10 @@ class CampusApp:
         Raises: OSError, RegistryError.
         """
         result = {}
-        year = organizer.academic_year_from_site(self.settings.site_url)
-        if year is not None and self.settings.user_id > 0:
+        if self.settings.user_id > 0:
+            label = organizer.site_label(self.settings.site_url)
             with Registry(self.app_dir / REGISTRY_NAME) as registry:
-                result = registry.course_aliases(self._site_id(registry, year))
+                result = registry.course_aliases(self._site_id(registry, label))
         return result
 
     def rename_course(self, course_id: int, new_alias: str) -> str:
@@ -609,7 +635,7 @@ class CampusApp:
         update fails, the folder is moved back. Returns the final alias.
 
         Raises: AppError('error_alias_invalid', 'error_alias_not_synced',
-        'error_alias_taken', 'error_no_destination', 'error_no_year');
+        'error_alias_taken', 'error_no_destination');
         SyncLockedError; OSError; sqlite3.Error.
         """
         target = self._target()
@@ -687,13 +713,11 @@ class CampusApp:
         Novedades.txt, the user's own folders) and the registry is updated.
         An empty name goes back to the academic year. Returns the final name.
 
-        Raises: AppError('error_no_year', 'error_folder_invalid',
-        'error_folder_taken'); SyncLockedError; OSError; sqlite3.Error.
+        Raises: AppError('error_folder_invalid', 'error_folder_taken');
+        SyncLockedError; OSError; sqlite3.Error.
         """
-        year = organizer.academic_year_from_site(self.settings.site_url)
+        year = organizer.site_label(self.settings.site_url)
         old = self.year_folder()
-        if year is None or old is None:
-            raise AppError("error_no_year")
         name = clean_folder_name(new_name) or year
         others = {site_year_dir(site).casefold() for site in self.settings.other_sites}
         if name.casefold() in others:
@@ -795,17 +819,14 @@ class CampusApp:
     def _target(self) -> SyncTarget:
         """Return the sync target for the current settings.
 
-        Raises: AppError('error_no_destination' or 'error_no_year').
+        Raises: AppError('error_no_destination').
         """
         if not self.settings.destination:
             raise AppError("error_no_destination")
-        year = organizer.academic_year_from_site(self.settings.site_url)
-        if year is None:
-            raise AppError("error_no_year")
         result = SyncTarget(
             self.settings.site_url,
             self.settings.user_id,
-            year,
+            organizer.site_label(self.settings.site_url),
             Path(self.settings.destination),
             self.settings.year_folder,
             self.settings.campus_subfolder,

@@ -209,6 +209,42 @@ class LoginTests(KeyringTestCase):
         self.assertEqual(self.memory.store, {})
 
 
+class PasswordLoginTests(KeyringTestCase):
+    """Tests for password_login() (D9)."""
+
+    class TokenClient(FakeClient):
+        """Fake client that also answers login/token.php."""
+
+        received = []
+        token = TOKEN
+
+        def request_token(self, username: str, password: str) -> str:
+            """Record the call and return the canned token."""
+            PasswordLoginTests.TokenClient.received.append((self.token, username, password))
+            return PasswordLoginTests.TokenClient.token
+
+    def setUp(self) -> None:
+        """Reset the recorded calls."""
+        super().setUp()
+        PasswordLoginTests.TokenClient.received = []
+        PasswordLoginTests.TokenClient.token = TOKEN
+
+    def test_stores_only_the_token(self) -> None:
+        """The token is checked with site_info and stored; the password is not kept."""
+        user_id = auth.password_login(SITE + "/", "alu", "s3cret", self.TokenClient)
+        self.assertEqual(user_id, USER_ID)
+        self.assertEqual(self.memory.store, {("aulari", "moodle.example.test/2026-27|42"): TOKEN})
+        self.assertNotIn("s3cret", repr(self.memory.store))
+        self.assertEqual(self.TokenClient.received, [("", "alu", "s3cret")])
+
+    def test_strange_token_is_refused(self) -> None:
+        """A token with an unexpected format is never stored."""
+        PasswordLoginTests.TokenClient.token = "not a token!"
+        with self.assertRaises(ValueError):
+            auth.password_login(SITE, "alu", "s3cret", self.TokenClient)
+        self.assertEqual(self.memory.store, {})
+
+
 class RedirectShapeTests(unittest.TestCase):
     """Tests for redirect_shape() (diagnosis without the token)."""
 

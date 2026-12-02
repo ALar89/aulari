@@ -16,7 +16,7 @@ class RedactTextTests(unittest.TestCase):
 
     def test_query_parameters(self) -> None:
         """Every secret query parameter loses its value."""
-        for name in ["token", "wstoken", "privatetoken", "userprivateaccesskey"]:
+        for name in ["token", "wstoken", "privatetoken", "userprivateaccesskey", "password"]:
             text = f"https://site/x.php?a=1&{name}={SECRET}&b=2"
             redacted = redact(text)
             self.assertNotIn(SECRET, redacted)

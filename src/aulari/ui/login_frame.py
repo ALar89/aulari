@@ -13,6 +13,10 @@ shown from the start, with a button that copies the launch.php URL (it holds
 no token). The user pastes it into a browser tab whose developer tools are
 already recording, so the redirect is captured even when the campus session
 is still open and the browser redirects at once.
+
+Sites that allow no browser login (typeoflogin 1, D9) get a username and
+password form instead. The password entry is cleared as soon as it is read
+and the password is only passed to the login request, never kept.
 """
 
 import functools
@@ -80,6 +84,7 @@ class LoginFrame(ttk.Frame):
         self._status = tk.StringVar()
         self._manual_visible = False
         self._copy_button = None
+        self._password_visible = False
         self._build()
         self.bind("<Destroy>", self._on_destroy)
 
@@ -97,6 +102,7 @@ class LoginFrame(ttk.Frame):
             self, text=text("login_open_browser"), command=self._open_browser
         )
         self._browser_button.pack(anchor="w")
+        self._build_password_form()
         if self._on_back is not None and self._app.previous_site() is not None:
             ttk.Button(self, text=text("login_back"), command=self._back).pack(
                 anchor="w", pady=(PADDING // 2, 0)
@@ -130,6 +136,40 @@ class LoginFrame(ttk.Frame):
         if is_macos():
             self._toggle_manual()  # the only way to log in on macOS for now
 
+    def _build_password_form(self) -> None:
+        """Create the username and password form, hidden until it is needed (D9)."""
+        self._password_form = ttk.Frame(self)
+        ttk.Label(
+            self._password_form,
+            text=text("login_password_steps"),
+            wraplength=WRAP_PIXELS,
+            justify="left",
+        ).pack(anchor="w")
+        ttk.Label(self._password_form, text=text("login_username")).pack(
+            anchor="w", pady=(PADDING // 2, 0)
+        )
+        self._username = ttk.Entry(self._password_form, width=40)
+        self._username.pack(anchor="w")
+        ttk.Label(self._password_form, text=text("login_password")).pack(
+            anchor="w", pady=(PADDING // 2, 0)
+        )
+        self._password = ttk.Entry(self._password_form, show=SECRET_CHAR, width=40)
+        self._password.pack(anchor="w")
+        self._password.bind("<Return>", self._on_password_return)
+        self._password_button = ttk.Button(
+            self._password_form, text=text("login_button"), command=self._password_login
+        )
+        self._password_button.pack(anchor="w", pady=(PADDING // 2, 0))
+
+    def _show_password_form(self) -> None:
+        """Show the username and password form below the browser button."""
+        if not self._password_visible:
+            self._password_visible = True
+            self._password_form.pack(
+                anchor="w", fill="x", pady=(PADDING, 0), after=self._browser_button
+            )
+        self._username.focus_set()
+
     def _toggle_manual(self) -> None:
         """Show or hide the manual paste fallback."""
         self._manual_visible = not self._manual_visible
@@ -143,6 +183,7 @@ class LoginFrame(ttk.Frame):
         state = "disabled" if busy else "normal"
         self._browser_button.configure(state=state)
         self._login_button.configure(state=state)
+        self._password_button.configure(state=state)
         if self._copy_button is not None:
             self._copy_button.configure(state=state)
 
@@ -211,6 +252,32 @@ class LoginFrame(ttk.Frame):
         return launch_url
 
     def _open_browser(self) -> None:
+        """Save the site URL and ask the site, in the background, which login it allows."""
+        self._stop_waiting()
+        self._app.set_site_url(self._site.get())
+        self._site.set(self._app.settings.site_url)
+        self._set_busy(True)
+        self._status.set(text("login_working"))
+        self._worker.start(
+            self._app.needs_password_login, self._login_type_known, self._login_type_unknown
+        )
+
+    def _login_type_known(self, needs_password: object) -> None:
+        """Main thread: show the password form (D9) or go on with the browser."""
+        self._set_busy(False)
+        if needs_password:
+            self._status.set("")
+            self._show_password_form()
+        else:
+            self._launch_browser()
+
+    def _login_type_unknown(self, error: Exception) -> None:
+        """Main thread: the public config could not be read; try the browser as before."""
+        logger.warning("Public config not available: %s: %s", type(error).__name__, error)
+        self._set_busy(False)
+        self._launch_browser()
+
+    def _launch_browser(self) -> None:
         """Start a new attempt, wait for the browser and open it."""
         launch_url = self._new_attempt()
         self._start_waiting()
@@ -244,6 +311,23 @@ class LoginFrame(ttk.Frame):
         elif pasted:
             self._stop_waiting()
             self._check(pasted)
+
+    def _on_password_return(self, _event: tk.Event) -> None:
+        """Pressing Enter in the password field logs in."""
+        self._password_login()
+
+    def _password_login(self) -> None:
+        """Read and clear the password at once, then log in in the background (D9)."""
+        username = self._username.get().strip()
+        password = self._password.get()
+        self._password.delete(0, tk.END)
+        if username and password:
+            self._set_busy(True)
+            self._status.set(text("login_working"))
+            task = functools.partial(self._app.finish_password_login, username, password)
+            self._worker.start(task, self._login_done, self._login_failed)
+        else:
+            self._status.set(text("login_password_missing"))
 
     def _check(self, redirect_url: str) -> None:
         """Check a redirect URL in the background."""

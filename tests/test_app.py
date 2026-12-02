@@ -13,6 +13,7 @@ from keyring.backend import KeyringBackend
 
 from aulari import auth
 from aulari.app import AppError, CampusApp
+from aulari.moodle_client import MoodleError
 from aulari.sync import NotOwnerError, take_over_ownership
 
 SITE = "https://moodle.example.test/2026-27"
@@ -55,6 +56,8 @@ class FakeClient:
     filename = "guia.pdf"
     timemodified = 1790000000
     content = b"hello"
+    typeoflogin = 2
+    siteurl = SITE
     discussions = []  # announcements in the news forum of course 1072
 
     def __init__(self, site_url: str, token: str) -> None:
@@ -73,7 +76,7 @@ class FakeClient:
         # Module ids are unique within a site in Moodle: derive them from the course.
         course_id = int((params or {}).get("courseid", 0))
         answers = {
-            "core_webservice_get_site_info": {"userid": 42, "siteurl": SITE},
+            "core_webservice_get_site_info": {"userid": 42, "siteurl": FakeClient.siteurl},
             "core_enrol_get_users_courses": FakeClient.enrolled,
             "core_course_get_contents": [
                 {
@@ -138,6 +141,16 @@ class FakeClient:
         }
         return answers[function]
 
+    def public_config(self) -> dict:
+        """Return the public config: browser login, unless the test changes it."""
+        return {"typeoflogin": FakeClient.typeoflogin}
+
+    def request_token(self, username: str, password: str) -> str:
+        """Answer login/token.php: the canned token for the right password only."""
+        if password != "s3cret":
+            raise MoodleError("invalidlogin", "Invalid login")
+        return TOKEN
+
     def download(self, url: str, destination: Path) -> tuple[int, str]:
         """Write five bytes."""
         destination.write_bytes(FakeClient.content)
@@ -164,6 +177,7 @@ class AppTestCase(unittest.TestCase):
         FakeClient.filename = "guia.pdf"
         FakeClient.timemodified = 1790000000
         FakeClient.content = b"hello"
+        FakeClient.typeoflogin = 2
         self.app = CampusApp(root / "app", client_factory=FakeClient)
         self.app.set_site_url(SITE)
         self.destination = root / "Campus"
@@ -576,6 +590,40 @@ class SpaceStyleTests(AppTestCase):
             self.app.set_space_style(".")
 
 
+class PasswordSiteTests(AppTestCase):
+    """A campus without browser login and without a year in its URL (D6, D9)."""
+
+    def setUp(self) -> None:
+        """Use a site like caronte.uab.cat: typeoflogin 1, no academic year."""
+        super().setUp()
+        FakeClient.typeoflogin = 1
+        self.site = "https://moodle.example.test"
+        self.app.add_site(self.site)
+
+    def test_login_with_password(self) -> None:
+        """needs_password_login() tells the interface; a wrong password is refused."""
+        self.assertTrue(self.app.needs_password_login())
+        with self.assertRaises(MoodleError):
+            self.app.finish_password_login("alu", "wrong")
+        self.assertFalse(self.app.is_logged_in())
+
+    def test_sync_uses_the_host_as_folder(self) -> None:
+        """Without a year, the host is the folder of the site, its label and its key."""
+        self.addCleanup(setattr, FakeClient, "siteurl", SITE)
+        FakeClient.siteurl = self.site
+        self.assertEqual(self.app.finish_password_login("alu", "s3cret"), 42)
+        self.app.list_courses()
+        self.app.set_selection([1072])
+        self.app.set_destination(self.destination)
+        result = self.app.run_sync(self.app.list_courses())
+        folder = self.destination / "moodle.example.test"
+        self.assertTrue((folder / "SO" / "00 - General" / "guia.pdf").exists())
+        self.assertEqual(result.calendar_path, folder / "calendari.ics")
+        self.assertEqual(self.app.year_folder(), "moodle.example.test")
+        self.app.rename_year_folder("Caronte")
+        self.assertTrue((self.destination / "Caronte" / "SO" / "00 - General").is_dir())
+
+
 def discussion(discussion_id: int, subject: str, when: int) -> dict:
     """Return a news forum discussion as Moodle gives it."""
     return {
@@ -664,10 +712,9 @@ class SitesTests(AppTestCase):
         self.assertEqual(reopened.settings.selected_courses, [5])
 
     def test_errors(self) -> None:
-        """Duplicates, unknown sites and URLs without a year are refused."""
+        """Duplicates and unknown sites are refused."""
         cases = [
             (self.app.add_site, SITE + "/", "error_site_exists"),
-            (self.app.add_site, "https://moodle.example.test", "error_no_year"),
             (self.app.switch_site, "https://other.test/2020-21", "error_site_unknown"),
         ]
         for action, url, key in cases:

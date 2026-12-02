@@ -12,6 +12,7 @@ App de escritorio en Python que descarga el material de un Moodle (por defecto, 
 - **Fase 4 terminada** (confirmada por el usuario el 2026-11-06): interfaz Tkinter en `src/aulari/ui/` (`python -m aulari`), login automático con `moodlemobile://`, sincronización con calendario, alias, «Recuperar borrados».
 - **Fase 5 cerrada** (confirmada por el usuario el 2026-11-07): nombre «Aulari» (D5), ampliación RF13–RF19, README en inglés y castellano, licencia MIT, dependencias con hashes, ejecutable PyInstaller verificado, CI en verde y flujo de versiones en GitHub Actions. Repositorio: https://github.com/ALar89/aulari.
 - Siguiente paso: hacer público el repositorio y publicar `v0.1.0` (etiqueta → compilación en GitHub con atestación). Después, solicitar la firma a SignPath. Más adelante: sincronización automática e idiomas catalán e inglés.
+- **Investigación en curso: Caronte** (sección 8). Pasos 1 a 4 hechos y **D9 decidida el 2026-12-02** (inicio de sesión con contraseña, `docs/design.md` §1). Quedan los pasos 5 a 7.
 - Hay **decisiones pendientes** en `docs/design.md` §1. Claude no las toma por su cuenta: las plantea al usuario.
 - No empezar una fase hasta que la anterior funcione y el usuario lo confirme.
 
@@ -75,7 +76,7 @@ def read_config(path: Path) -> dict:
 - **Filtro de logging obligatorio** que censura `token=`, `wstoken=`, `privatetoken`, `userprivateaccesskey` y las rutas `/tokenpluginfile.php/<clave>/`. Los mensajes de excepción pasan por él. `urllib3` en nivel WARNING. Una prueba unitaria lo verifica.
 - Las llamadas a la API envían `wstoken` en el cuerpo POST.
 - **Nunca falsear el User-Agent** ni saltarse restricciones del servidor. User-Agent honesto: `Aulari/<versión> (+<URL de GitHub>)`.
-- El cliente solo llama a una **lista blanca de funciones de lectura** escrita en el código.
+- El cliente solo llama a una **lista blanca de funciones de lectura** escrita en el código. Fuera de ella solo hay dos peticiones, las dos para iniciar sesión: la configuración pública (sin token) y `login/token.php` para los sitios con `typeoflogin` 1 (D9: solo HTTPS, sin seguir redirecciones, la contraseña nunca se guarda ni se registra).
 - **Claude no ejecuta nada contra un campus real.** Escribe el script y lo ejecuta el usuario, salvo que este lo pida explícitamente en ese mensaje.
 - Las respuestas reales grabadas van **fuera del repositorio**, en `%LOCALAPPDATA%\aulari\recordings\`. Claude no lee ese directorio sin permiso. En `tests/fixtures/` solo van versiones anonimizadas.
 - Todo nombre que venga de Moodle pasa por `sanitize_filename()` y toda ruta final se comprueba con `resolve()` para que quede dentro del destino (reglas en `docs/design.md` §5).
@@ -135,3 +136,25 @@ Objetivo: saber cómo se obtiene un token legítimamente en e-aules. Script de c
 4. Comprobar si el sitio permite la exportación nativa del calendario (`core_calendar_get_calendar_export_token`), para la decisión D3.
 5. Grabar las respuestas en `%LOCALAPPDATA%\aulari\recordings\`.
 6. Escribir en `docs/design.md` §10 lo verificado y lo descartado.
+
+## 8. Investigación: Caronte (D9, pendiente)
+
+**Contexto.** `https://caronte.uab.cat` es una plataforma de la Escola d'Enginyeria de la UAB. Es un **Moodle**: el perfil muestra el QR de la app móvil. Se entra con un **formulario propio de usuario y contraseña** (no parece el inicio de sesión centralizado de la UAB) y permite crear cuentas nuevas. Objetivo: decidir si Aulari puede admitirlo como **segundo sitio**, cumpliendo todas las reglas de la sección 4.
+
+**Pasos.** Uno cada vez; después de cada uno, informar al usuario con lo verificado y esperar.
+
+1. **Configuración pública.** El usuario ejecuta `py -3.14 poc\public_config.py https://caronte.uab.cat` y pega el resumen. Analizar `typeoflogin`, `qrcodetype`, `launchurl`, `release`/`version`, `httpswwwroot` y `tool_mobile_disabledfeatures`.
+2. **Si `typeoflogin` es 2 o 3 (navegador):** el usuario prueba el inicio de sesión actual de Aulari con la URL de Caronte. Comprobar que `wwwroot` coincide con la URL usada, porque la firma `md5(wwwroot + passport)` depende de ella.
+3. **Si `typeoflogin` es 1 (dentro de la app):** el flujo `launch.php` probablemente falla. **No escribir código.** Plantear al usuario la decisión D9: un segundo modo de inicio de sesión con `login/token.php` (`service=moodle_mobile_app`, usuario y contraseña por POST), con estas condiciones:
+    - Verificar antes en el código fuente de Moodle (`login/token.php`, versión del sitio) que no comprueba el User-Agent ni exige nada que haya que falsear.
+    - La contraseña se pide en un campo oculto, vive solo en memoria durante esa petición y **nunca** se guarda, se registra en logs ni se muestra.
+    - Añadir `password=` al filtro de logging, con prueba unitaria.
+    - Exponer al usuario los pros y los contras (Aulari ve la contraseña frente a un flujo de navegador que no la ve) y esperar su decisión.
+4. **Si la única vía exige falsear el User-Agent o saltarse una restricción del servidor:** descartar Caronte y documentarlo. La normativa TIC de la UAB (`docs/design.md` §11) se aplica igual.
+5. **Con un token válido** (scripts de `poc/`, ejecutados por el usuario):
+    - `core_webservice_get_site_info`: comprobar que las funciones de la lista blanca están disponibles.
+    - Listar cursos y contenidos de uno.
+    - Anotar los tipos de módulo (`modname`) que Aulari no admite, en especial los propios de entregas o de corrección automática. **No añadir soporte** para ninguno sin decisión del usuario.
+    - Grabar las respuestas en `%LOCALAPPDATA%\aulari\recordings\caronte\`.
+6. **Dos sitios a la vez.** Revisar si la configuración, el registro SQLite, la clave del keyring (D6) y la interfaz ya admiten más de un sitio en paralelo (e-aules y Caronte). Si no, describir qué cambiaría y plantearlo; no implementarlo.
+7. **Documentar.** Subsección «Caronte» en `docs/design.md` §10 con lo verificado y lo descartado, y fila D9 en §1 con la opción recomendada.
