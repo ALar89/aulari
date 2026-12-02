@@ -12,8 +12,8 @@ Aulari is a desktop app for students. It downloads the files of your courses fro
 
 ## Features
 
-- **Login with your university's single sign-on** (for example CAS): you log in in your own browser and, on Windows, the app receives the session by itself (on macOS you copy one address by hand for now, see below). No password is ever typed into the app.
-- **Tidy folders**: `<destination>/<academic year>/<course>/<NN - section>/`, with short course aliases (`Camps i Ones Electromagnètiques` → `CiOE`) that you can rename.
+- **Login with your university's single sign-on** (for example CAS): you log in in your own browser and, on Windows, the app receives the session by itself (on macOS you copy one address by hand for now, see below). No password is ever typed into the app, except on campuses that only allow logging in from the app (such as Caronte, `caronte.uab.cat`): there Aulari asks for your username and password, sends them only to that campus over HTTPS to get the session, and never stores the password.
+- **Tidy folders**: `<destination>/<academic year>/<course>/<NN - section>/` (if the campus address has no academic year, like Caronte, the folder is named after the campus: `caronte.uab.cat`), with short course aliases (`Camps i Ones Electromagnètiques` → `CiOE`) that you can rename.
 - **Fits the folders you already have**: rename each academic year folder (`2026-27` → `2n Curs`) and, if you like, keep the campus material in a subfolder of each course (`BD/Campus/`) next to your own notes. You can change both at any time; Aulari moves only what it downloaded.
 - **Names with or without spaces**: keep them as they come (`01 - Tema 1/Tema 5.pdf`) or use `_` or `-` instead (`01_Tema_1/Tema_5.pdf`). Changing it later renames what was already downloaded, and changing back restores the original names.
 - **Nothing is ever overwritten**: when a teacher uploads a new version, it is saved next to the old one as `Name (YYYY-MM-DD).ext`. Files removed from Moodle stay on your disk.
@@ -83,8 +83,9 @@ python -m aulari
 
 1. **Log in**: press *Abrir navegador*, log in to your campus as usual and accept when the browser asks to open the app. The window continues by itself.
    On macOS, automatic login is not available yet. In Google Chrome or another Chromium-based browser, open a new tab with the developer tools recording (*Network* → *Preserve log*), press **Copy login address** in Aulari and paste it into that tab. After logging in, copy the `Location` header of the `launch.php` request (status 302, it starts with `moodlemobile://`) and paste it into the app. The login screen shows these steps. This also works when your campus session is still open in the browser, which redirects at once and leaves the tab blank.
-2. **Choose your courses** with the checkboxes and a **destination folder**.
+2. In the **Sync** tab, **choose your courses** with the checkboxes and a **destination folder**.
 3. Press **Sincronizar**. The summary shows what is new; the calendar is exported to `<destination>/<academic year>/calendari.ics`.
+4. The **Upcoming deadlines** tab (the first one on start) lists the coming due dates of assignments and other events, and has the news, announcements and **Grades** buttons. Grades opens a window with the grade of each course and, below, your submissions with their status and grade. If you have several years or campuses, **All** (in the year selector) puts them together; you can also choose just one.
 
 The interface is available in Catalan, Spanish and English (selector at the bottom of the window; by default it follows the Windows language).
 

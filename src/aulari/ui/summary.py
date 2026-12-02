@@ -1,10 +1,12 @@
 """Build the user-facing texts of a sync result (no tkinter, so it is testable)."""
 
-from aulari.app import CourseChoice, Deadline, SiteSyncResult, SyncResult
+from collections.abc import Callable
+
+from aulari.app import CourseChoice, Deadline, SiteRows, SiteSyncResult, SyncResult
 from aulari.background import BackgroundOutcome
 from aulari.extras import Announcement, CourseGrade, GradeItem, SubmissionRow
 from aulari.log_filter import redact
-from aulari.organizer import academic_year_from_site, to_local_time
+from aulari.organizer import site_label, to_local_time
 from aulari.sync import Progress
 from aulari.texts import text
 from aulari.ui.messages import error_message
@@ -34,17 +36,26 @@ def progress_text(report: Progress) -> str:
     return result
 
 
-def deadline_line(deadline: Deadline) -> str:
-    """Return 'lun 09/11 23:59  [SO] Entrega P1' in Europe/Madrid time (RF15)."""
-    moment = to_local_time(deadline.timestart)
+def deadline_rows(deadlines: list[Deadline]) -> list[tuple[str, ...]]:
+    """Return the upcoming dates table rows: course, event, 'lun 09/11 23:59' (RF15)."""
     weekdays = text("weekdays").split(",")
-    result = text(
-        "deadline_line",
-        weekday=weekdays[moment.weekday()],
-        date=moment.strftime("%d/%m %H:%M"),
-        course=deadline.course_alias or "—",
-        name=deadline.name,
-    )
+    result = []
+    for deadline in deadlines:
+        moment = to_local_time(deadline.timestart)
+        when = f"{weekdays[moment.weekday()]} {moment.strftime('%d/%m %H:%M')}"
+        result.append((deadline.course_alias or "—", deadline.name, when))
+    return result
+
+
+def deadline_order(deadline: Deadline) -> tuple[int, str]:
+    """Sort key of an upcoming date: when, then name."""
+    result = (deadline.timestart, deadline.name)
+    return result
+
+
+def submission_order(row: SubmissionRow) -> tuple[int, str]:
+    """Sort key of a submission: due date (no date last), then name."""
+    result = (row.duedate or 2**62, row.name)
     return result
 
 
@@ -81,7 +92,7 @@ def sync_all_text(results: list[SiteSyncResult]) -> str:
     """Return the summary of 'sync all': one block per academic year."""
     blocks = []
     for item in results:
-        label = academic_year_from_site(item.site_url) or item.site_url
+        label = site_label(item.site_url)
         if item.result is not None:
             body = summary_text(item.result)
         elif item.skipped_key:
@@ -122,6 +133,33 @@ def announcement_rows(announcements: list[Announcement]) -> tuple[list[tuple[str
     rows = [(_date(item.time), item.course_alias, item.subject) for item in announcements]
     messages = [item.message for item in announcements]
     result = (rows, messages)
+    return result
+
+
+def site_rows(
+    items: list[SiteRows],
+    to_rows: Callable[[list], list[tuple[str, ...]]],
+    order: Callable[[object], tuple] | None = None,
+) -> tuple[list[tuple[str, ...]], list[tuple[str, object]], str]:
+    """Merge what by_site() returned into one table.
+
+    Returns (rows with the site label first, the (site URL, item) of each
+    row in the same order, notes on skipped or failed sites). order, if
+    given, sorts the items of every site together (by date).
+    """
+    sources = []
+    notes = []
+    for item in items:
+        sources.extend([(item.site_url, row) for row in item.rows])
+        label = site_label(item.site_url)
+        if item.skipped_key:
+            notes.append(f"{label}: {text(item.skipped_key)}")
+        elif item.error is not None:
+            notes.append(f"{label}: {error_message(item.error)}")
+    if order is not None:
+        sources.sort(key=lambda source: order(source[1]))
+    rows = [(site_label(url), *to_rows([row])[0]) for url, row in sources]
+    result = (rows, sources, redact(NEWLINE.join(notes)))
     return result
 
 
@@ -172,7 +210,7 @@ def notice_text(outcome: BackgroundOutcome) -> str:
     if parts:
         lines.append(", ".join(parts) + ".")
     for site_url in outcome.expired_sites:
-        label = academic_year_from_site(site_url) or site_url
+        label = site_label(site_url)
         lines.append(text("notice_session_expired", site=label))
     result = redact(NEWLINE.join(lines))
     return result

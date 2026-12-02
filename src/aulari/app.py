@@ -40,7 +40,7 @@ from aulari.sync import (
 
 REGISTRY_NAME = "registry.sqlite3"
 DEADLINE_DAYS = 60
-MAX_DEADLINES = 8
+MAX_DEADLINES = 200  # the main table shows them all; this only bounds a strange calendar
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +60,16 @@ class SiteSyncResult:
 
     site_url: str
     result: SyncResult | None = None
+    skipped_key: str = ""  # text key when the site was skipped
+    error: Exception | None = None
+
+
+@dataclass(frozen=True)
+class SiteRows:
+    """What by_site() got from one site: rows, skip reason or error."""
+
+    site_url: str
+    rows: list = field(default_factory=list)
     skipped_key: str = ""  # text key when the site was skipped
     error: Exception | None = None
 
@@ -196,8 +206,8 @@ def clean_folder_name(name: str) -> str:
 
 
 def site_year_dir(site: dict) -> str:
-    """Return the academic year folder name of a saved site ('' if it has no year)."""
-    result = site["year_folder"] or organizer.academic_year_from_site(site["site_url"]) or ""
+    """Return the academic year folder name of a saved site (its host if it has no year)."""
+    result = site["year_folder"] or organizer.site_label(site["site_url"])
     return result
 
 
@@ -315,15 +325,13 @@ class CampusApp:
             self.save()
 
     def add_site(self, site_url: str) -> None:
-        """Add a new academic year site and make it active (the user then logs in).
+        """Add a new site and make it active (the user then logs in).
 
-        Raises: AppError('error_site_exists' or 'error_no_year'); OSError.
+        Raises: AppError('error_site_exists'); OSError.
         """
         clean = site_url.strip().rstrip("/")
         if clean in self.sites():
             raise AppError("error_site_exists")
-        if organizer.academic_year_from_site(clean) is None:
-            raise AppError("error_no_year")
         self.settings.other_sites.append(self._active_site())
         self._load_site(
             {
@@ -370,6 +378,11 @@ class CampusApp:
             self.settings.selected_courses = []
             self.settings.known_courses = []
             self.settings.year_folder = ""
+        self.save()
+
+    def set_show_all_sites(self, show_all: bool) -> None:
+        """Remember whether the main list shows every site ('All') or only the active one."""
+        self.settings.show_all_sites = show_all
         self.save()
 
     def set_destination(self, destination: Path) -> None:
@@ -431,12 +444,38 @@ class CampusApp:
         requests.RequestException; keyring.errors.KeyringError.
         """
         result = auth.login(self.settings.site_url, pasted_url, passport, self._client_factory)
-        if result != self.settings.user_id:
+        self._set_user(result)
+        return result
+
+    def needs_password_login(self) -> bool:
+        """Return True if the site only allows login with username and password (D1).
+
+        Raises: MoodleError or requests.RequestException from the public config.
+        """
+        with self._client_factory(self.settings.site_url, "") as client:
+            config = client.public_config()
+        result = int(config.get("typeoflogin", 0)) == auth.LOGIN_VIA_APP
+        return result
+
+    def finish_password_login(self, username: str, password: str) -> int:
+        """Log in with username and password, store the token and return the user id.
+
+        Raises: ValueError; MoodleError ('invalidlogin'), requests.RequestException;
+        keyring.errors.KeyringError.
+        """
+        result = auth.password_login(
+            self.settings.site_url, username, password, self._client_factory
+        )
+        self._set_user(result)
+        return result
+
+    def _set_user(self, user_id: int) -> None:
+        """Remember the logged-in user; another user starts with an empty selection."""
+        if user_id != self.settings.user_id:
             self.settings.selected_courses = []
             self.settings.known_courses = []
-        self.settings.user_id = result
+        self.settings.user_id = user_id
         self.save()
-        return result
 
     def logout(self) -> None:
         """Delete the token from this computer (RF2).
@@ -515,14 +554,12 @@ class CampusApp:
 
     # --- folders and news ----------------------------------------------
 
-    def year_folder(self) -> str | None:
+    def year_folder(self) -> str:
         """Return the folder name of the active academic year ('2026-27' by default, RF20).
 
-        None if the site URL has no academic year.
+        A site without a year in its URL uses its host ('caronte.uab.cat').
         """
-        result = organizer.academic_year_from_site(self.settings.site_url)
-        if result is not None and self.settings.year_folder:
-            result = self.settings.year_folder
+        result = self.settings.year_folder or organizer.site_label(self.settings.site_url)
         return result
 
     def course_folder(self, choice: CourseChoice) -> Path | None:
@@ -532,7 +569,7 @@ class CampusApp:
         """
         result = None
         year_dir = self.year_folder()
-        if choice.alias and year_dir is not None and self.settings.destination:
+        if choice.alias and self.settings.destination:
             folder = Path(self.settings.destination) / year_dir / choice.alias
             if folder.is_dir():
                 result = folder
@@ -542,7 +579,7 @@ class CampusApp:
         """Return Novedades.txt of the current academic year, or None if there is none yet."""
         result = None
         year_dir = self.year_folder()
-        if year_dir is not None and self.settings.destination:
+        if self.settings.destination:
             path = news.news_path(Path(self.settings.destination), year_dir)
             if path.is_file():
                 result = path
@@ -596,10 +633,10 @@ class CampusApp:
         Raises: OSError, RegistryError.
         """
         result = {}
-        year = organizer.academic_year_from_site(self.settings.site_url)
-        if year is not None and self.settings.user_id > 0:
+        if self.settings.user_id > 0:
             with Registry(self.app_dir / REGISTRY_NAME) as registry:
-                result = registry.course_aliases(self._site_id(registry, year))
+                label = organizer.site_label(self.settings.site_url)
+                result = registry.course_aliases(self._site_id(registry, label))
         return result
 
     def rename_course(self, course_id: int, new_alias: str) -> str:
@@ -609,7 +646,7 @@ class CampusApp:
         update fails, the folder is moved back. Returns the final alias.
 
         Raises: AppError('error_alias_invalid', 'error_alias_not_synced',
-        'error_alias_taken', 'error_no_destination', 'error_no_year');
+        'error_alias_taken', 'error_no_destination');
         SyncLockedError; OSError; sqlite3.Error.
         """
         target = self._target()
@@ -687,13 +724,11 @@ class CampusApp:
         Novedades.txt, the user's own folders) and the registry is updated.
         An empty name goes back to the academic year. Returns the final name.
 
-        Raises: AppError('error_no_year', 'error_folder_invalid',
-        'error_folder_taken'); SyncLockedError; OSError; sqlite3.Error.
+        Raises: AppError('error_folder_invalid', 'error_folder_taken');
+        SyncLockedError; OSError; sqlite3.Error.
         """
-        year = organizer.academic_year_from_site(self.settings.site_url)
+        year = organizer.site_label(self.settings.site_url)
         old = self.year_folder()
-        if year is None or old is None:
-            raise AppError("error_no_year")
         name = clean_folder_name(new_name) or year
         others = {site_year_dir(site).casefold() for site in self.settings.other_sites}
         if name.casefold() in others:
@@ -795,17 +830,14 @@ class CampusApp:
     def _target(self) -> SyncTarget:
         """Return the sync target for the current settings.
 
-        Raises: AppError('error_no_destination' or 'error_no_year').
+        Raises: AppError('error_no_destination').
         """
         if not self.settings.destination:
             raise AppError("error_no_destination")
-        year = organizer.academic_year_from_site(self.settings.site_url)
-        if year is None:
-            raise AppError("error_no_year")
         result = SyncTarget(
             self.settings.site_url,
             self.settings.user_id,
-            year,
+            organizer.site_label(self.settings.site_url),
             Path(self.settings.destination),
             self.settings.year_folder,
             self.settings.campus_subfolder,
@@ -954,6 +986,60 @@ class CampusApp:
         aliases = self._aliases_for(courses, selected_only=True)
         with self._client_factory(self.settings.site_url, self._token()) as client:
             result = extras.submissions(client, aliases)
+        return result
+
+    def by_site(
+        self, urls: list[str], fetch: Callable[[list[CourseChoice]], list]
+    ) -> list[SiteRows]:
+        """Call fetch(courses) on each site in urls, then go back to the active one.
+
+        fetch is a CampusApp method such as upcoming_deadlines, submissions or
+        course_grades. Sites without a session are skipped; an error in one
+        site does not stop the others.
+
+        Raises: OSError if the settings cannot be saved when switching sites.
+        """
+        original = self.settings.site_url
+        result = []
+        try:
+            for url in urls:
+                self.switch_site(url)
+                result.append(self._active_site_rows(fetch))
+        finally:
+            self.switch_site(original)
+        return result
+
+    def _active_site_rows(self, fetch: Callable[[list[CourseChoice]], list]) -> SiteRows:
+        """Return what fetch gives for the active site, for by_site()."""
+        site_url = self.settings.site_url
+        try:
+            if self.is_logged_in():
+                result = SiteRows(site_url, fetch(self._course_choices(remember=False)))
+            else:
+                result = SiteRows(site_url, skipped_key="site_skipped_no_session")
+        except SITE_ERRORS as error:
+            result = SiteRows(site_url, error=error)
+        return result
+
+    def grades_and_submissions(self, urls: list[str]) -> tuple[list[SiteRows], list[SiteRows]]:
+        """Return (course grades, submissions) of the sites in urls (RF17, RF18).
+
+        Raises: OSError if the settings cannot be saved when switching sites.
+        """
+        result = (self.by_site(urls, self.course_grades), self.by_site(urls, self.submissions))
+        return result
+
+    def site_grade_items(self, site_url: str, course_id: int) -> list[extras.GradeItem]:
+        """Return the grade report of a course of any saved site (RF18).
+
+        Raises: AppError, MoodleError, requests.RequestException; OSError.
+        """
+        original = self.settings.site_url
+        try:
+            self.switch_site(site_url)
+            result = self.grade_items(course_id)
+        finally:
+            self.switch_site(original)
         return result
 
     def course_grades(self, courses: list[CourseChoice]) -> list[extras.CourseGrade]:

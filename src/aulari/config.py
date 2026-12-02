@@ -40,6 +40,7 @@ class Settings:
     year_folder: str = ""  # folder of the active academic year; '' = '2026-27' (RF20)
     campus_subfolder: str = ""  # folder for the campus material in each course; '' = none
     space_style: str = ""  # '' keeps spaces in the names Aulari creates; '_' or '-' (RF21)
+    show_all_sites: bool = True  # the main list shows every site ('All') or only the active one
     # Other academic year sites (RF19): dicts with site_url, user_id,
     # selected_courses, known_courses and year_folder. The active site uses
     # the fields above.
@@ -98,6 +99,8 @@ def settings_from_dict(data: dict) -> Settings:
         result.auto_sync_hours = data["auto_sync_hours"]
     result.year_folder = _text(data.get("year_folder"))
     result.campus_subfolder = _text(data.get("campus_subfolder"))
+    if isinstance(data.get("show_all_sites"), bool):
+        result.show_all_sites = data["show_all_sites"]
     if data.get("space_style") in organizer.SPACE_STYLES:
         result.space_style = data["space_style"]
     if isinstance(data.get("other_sites"), list):

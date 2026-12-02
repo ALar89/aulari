@@ -21,6 +21,7 @@ from aulari.ui.home_frame import HomeFrame
 from aulari.ui.icon import set_window_icon
 from aulari.ui.login_frame import LoginFrame
 from aulari.ui.messages import error_message
+from aulari.ui.theme import apply_theme
 from aulari.ui.worker import Worker, log_thread_exceptions
 
 PADDING = 12
@@ -29,6 +30,9 @@ LOG_DIR_NAME = "logs"
 LOG_FILE_NAME = "aulari.log"
 MIN_WIDTH = 620
 MIN_HEIGHT = 560
+START_WIDTH = 1100  # big enough for the upcoming dates table
+START_HEIGHT = 760
+SCREEN_MARGIN = 80
 
 
 def default_app_dir() -> Path:
@@ -156,9 +160,13 @@ def run() -> None:
     log_thread_exceptions()
     set_language(detect_language())
     root = tk.Tk()
+    apply_theme(root)
     set_window_icon(root)
     root.title(text("app_title"))
     root.minsize(MIN_WIDTH, MIN_HEIGHT)
+    width = min(START_WIDTH, root.winfo_screenwidth() - SCREEN_MARGIN)
+    height = min(START_HEIGHT, root.winfo_screenheight() - SCREEN_MARGIN)
+    root.geometry(f"{width}x{height}")
     try:
         app = CampusApp(default_app_dir())
         set_language(app.settings.language or detect_language())

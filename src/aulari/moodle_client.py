@@ -4,10 +4,13 @@ Rules from CLAUDE.md section 4 and docs/design.md section 7:
 - only the read functions in ALLOWED_FUNCTIONS can be called;
 - the token always travels in the POST body, never in a URL;
 - honest User-Agent, timeouts, and growing waits on HTTP 429/503;
-- files are only downloaded from webservice/pluginfile.php of the same site.
+- files are only downloaded from webservice/pluginfile.php of the same site;
+- the password login (login/token.php) only goes over HTTPS, never follows a
+  redirect and keeps only the token (D1, sites with typeoflogin 1).
 """
 
 import hashlib
+import json
 import logging
 import time
 from collections.abc import Callable
@@ -29,6 +32,10 @@ CHUNK_SIZE = 64 * 1024
 REST_PATH = "/webservice/rest/server.php"
 PLUGINFILE_PATH = "/webservice/pluginfile.php/"
 INVALID_TOKEN_CODE = "invalidtoken"
+NOLOGIN_AJAX_PATH = "/lib/ajax/service-nologin.php"
+TOKEN_PATH = "/login/token.php"
+MOBILE_SERVICE = "moodle_mobile_app"
+HTTP_OK = 200
 
 ALLOWED_FUNCTIONS = frozenset(
     {
@@ -158,6 +165,56 @@ class MoodleClient:
             response.raise_for_status()
             result = response.json()
         raise_if_moodle_error(result)
+        return result
+
+    def public_config(self) -> dict:
+        """Return the site's public mobile config (no token needed, e.g. 'typeoflogin').
+
+        Raises: requests.RequestException on network/HTTP errors or invalid JSON;
+        MoodleError if Moodle returns an error.
+        """
+        payload = [{"index": 0, "methodname": "tool_mobile_get_public_config", "args": {}}]
+        headers = {"Content-Type": "application/json"}
+        with self._session.post(
+            self._site_url + NOLOGIN_AJAX_PATH,
+            data=json.dumps(payload),
+            headers=headers,
+            timeout=TIMEOUT_SECONDS,
+        ) as response:
+            response.raise_for_status()
+            data = response.json()
+        answer = data[0] if isinstance(data, list) and data else {"error": True}
+        if answer.get("error"):
+            raise_if_moodle_error(answer.get("exception", {"errorcode": "unknown"}))
+        result = answer["data"]
+        return result
+
+    def request_token(self, username: str, password: str) -> str:
+        """Log in with login/token.php and return the token; the private token is dropped.
+
+        The password travels only in the POST body, only over HTTPS and never
+        through a redirect. Exceptions never contain the password.
+
+        Raises: ValueError if the site is not HTTPS or the answer has no token;
+        requests.RequestException on network/HTTP errors, a redirect or invalid
+        JSON; MoodleError if Moodle refuses the login ('invalidlogin').
+        """
+        if urlparse(self._site_url).scheme != "https":
+            raise ValueError("The password login needs an HTTPS site")
+        body = {"username": username, "password": password, "service": MOBILE_SERVICE}
+        with self._session.post(
+            self._site_url + TOKEN_PATH,
+            data=body,
+            timeout=TIMEOUT_SECONDS,
+            allow_redirects=False,
+        ) as response:
+            if response.status_code != HTTP_OK:
+                raise requests.HTTPError(f"HTTP {response.status_code} from login/token.php")
+            data = response.json()
+        raise_if_moodle_error(data)
+        result = data.get("token") if isinstance(data, dict) else None
+        if not isinstance(result, str):
+            raise ValueError("login/token.php did not return a token")
         return result
 
     def _check_file_url(self, fileurl: str) -> None:

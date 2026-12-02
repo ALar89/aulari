@@ -41,6 +41,7 @@ class ErrorMessageTests(unittest.TestCase):
             (SyncLockedError("locked"), text("error_locked_short")),
             (keyring.errors.KeyringError("x"), text("error_keyring")),
             (ValueError("Signature mismatch"), text("login_invalid_redirect")),
+            (MoodleError("invalidlogin", "Invalid login"), text("login_password_wrong")),
             (RuntimeError("bug"), text("error_unexpected")),
         ]
         for error, expected in cases:
@@ -110,6 +111,59 @@ class FakeLoginApp:
     def previous_site(self) -> None:
         """No other academic year to go back to."""
         return None
+
+    def needs_password_login(self) -> bool:
+        """The site only allows username and password (typeoflogin 1)."""
+        return True
+
+    def finish_password_login(self, username: str, password: str) -> int:
+        """Remember the credentials received."""
+        self.credentials = (username, password)
+        return 42
+
+
+class InlineWorker:
+    """Worker stand-in that runs the task at once in the calling thread."""
+
+    def start(self, task: object, on_done: object, on_error: object) -> None:
+        """Run task and hand its result to on_done."""
+        on_done(task())
+
+
+class LoginFramePasswordTests(unittest.TestCase):
+    """The username and password form shown for typeoflogin 1 (D1)."""
+
+    def setUp(self) -> None:
+        """Create a hidden root and a fake app, or skip without a display."""
+        try:
+            self.root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("No display available for Tkinter")
+        self.root.withdraw()
+        self.folder = tempfile.TemporaryDirectory()
+        self.app = FakeLoginApp(Path(self.folder.name))
+
+    def tearDown(self) -> None:
+        """Destroy the root window and delete the folder."""
+        self.root.destroy()
+        self.folder.cleanup()
+
+    def test_form_instead_of_browser_and_password_cleared(self) -> None:
+        """'Open browser' shows the form; logging in clears the password field."""
+        logged_in = []
+        with mock.patch("sys.platform", "linux"), mock.patch("webbrowser.open") as browser:
+            frame = LoginFrame(self.root, self.app, InlineWorker(), lambda: logged_in.append(1))
+            frame._browser_button.invoke()
+            self.assertTrue(frame._password_visible)
+            frame._username.insert(0, "user")
+            frame._password.insert(0, "pw-secret")
+            frame._password_button.invoke()
+            password_left = frame._password.get()
+            frame.destroy()
+        browser.assert_not_called()
+        self.assertEqual(password_left, "")
+        self.assertEqual(self.app.credentials, ("user", "pw-secret"))
+        self.assertEqual(logged_in, [1])
 
 
 class LoginFrameMacTests(unittest.TestCase):

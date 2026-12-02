@@ -1,6 +1,6 @@
 """Logging filter that redacts Moodle secrets from every log record.
 
-It removes the values of token=, wstoken=, privatetoken= and
+It removes the values of token=, wstoken=, privatetoken=, password= and
 userprivateaccesskey= (in URLs and in JSON), and the key inside
 /tokenpluginfile.php/<key>/ paths. Exception tracebacks are redacted too.
 """
@@ -16,10 +16,12 @@ LOG_MAX_BYTES = 1_000_000
 LOG_BACKUPS = 3
 
 # key=value in URLs, query strings and moodlemobile://token=... payloads.
-_QUERY_PATTERN = re.compile(r"(?i)\b((?:ws|private)?token|userprivateaccesskey)=[^&\s\"'<>]+")
+_QUERY_PATTERN = re.compile(
+    r"(?i)\b((?:ws|private)?token|userprivateaccesskey|password)=[^&\s\"'<>]+"
+)
 # "key": "value" in JSON bodies.
 _JSON_PATTERN = re.compile(
-    r"(?i)(\"(?:(?:ws|private)?token|userprivateaccesskey)\"\s*:\s*)\"[^\"]*\""
+    r"(?i)(\"(?:(?:ws|private)?token|userprivateaccesskey|password)\"\s*:\s*)\"[^\"]*\""
 )
 # /tokenpluginfile.php/<key>/ in file URLs.
 _TOKENPLUGINFILE_PATTERN = re.compile(r"(?i)(/tokenpluginfile\.php/)[^/\s]+(/)")

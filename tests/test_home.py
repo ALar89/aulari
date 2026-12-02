@@ -4,17 +4,20 @@ import tempfile
 import threading
 import tkinter as tk
 import unittest
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from tkinter import ttk
 
-from aulari.app import CourseChoice, Deadline, SyncResult
+from aulari.app import CourseChoice, Deadline, SiteRows, SyncResult
 from aulari.config import Settings
+from aulari.extras import CourseGrade, SubmissionRow
 from aulari.sync import Progress, SyncSummary
 from aulari.texts import text
 from aulari.ui import summary
 from aulari.ui.home_frame import HomeFrame
 from aulari.ui.news_window import NewsWindow
+from aulari.ui.table_window import GradesWindow
 from aulari.ui.worker import Worker
 
 TOKEN = "0123456789abcdef0123456789abcdef"
@@ -24,6 +27,8 @@ CHOICES = [
 ]
 TIMEOUT_MS = 3000
 DUE = int(datetime(2026, 11, 9, 22, 59, tzinfo=UTC).timestamp())  # Monday 23:59 in Madrid
+OTHER_SITE = "https://caronte.example.test"
+ROW = SubmissionRow("SO", "P1", DUE, "new", "", False)
 
 
 class SummaryTextTests(unittest.TestCase):
@@ -67,15 +72,6 @@ class SummaryTextTests(unittest.TestCase):
         ).splitlines()
         self.assertEqual(lines[:2], [text("error_invalid_token"), text("summary_cancelled")])
 
-    def test_deadline_line(self) -> None:
-        """Weekday and time are shown in Madrid time, with the course alias."""
-        self.assertEqual(
-            summary.deadline_line(Deadline(DUE, "SO", "Entrega P1")),
-            text(
-                "deadline_line", weekday="lun", date="09/11 23:59", course="SO", name="Entrega P1"
-            ),
-        )
-
     def test_news_line_in_summary(self) -> None:
         """When Novedades.txt was written, the summary says where."""
         result = SyncResult(SyncSummary(new=1), news_path=Path("C:/Campus/2026-27/Novedades.txt"))
@@ -94,8 +90,34 @@ class FakeApp:
         self.synced_with = None
 
     def sites(self) -> list[str]:
-        """Return the only saved site."""
-        return [self.settings.site_url]
+        """Return the two saved sites."""
+        return [self.settings.site_url, OTHER_SITE]
+
+    def submissions(self, courses: list[CourseChoice]) -> list[SubmissionRow]:
+        """Return one submission of the active site."""
+        return [ROW]
+
+    def course_grades(self, courses: list[CourseChoice]) -> list[CourseGrade]:
+        """Return one course grade."""
+        return [CourseGrade(1072, "Sistemes Operatius", "7,25")]
+
+    def by_site(self, urls: list[str], fetch: Callable[[list], list]) -> list[SiteRows]:
+        """Only the active site has a session; the other one is skipped."""
+        result = []
+        for url in urls:
+            if url == self.settings.site_url:
+                result.append(SiteRows(url, fetch(list(CHOICES))))
+            else:
+                result.append(SiteRows(url, skipped_key="site_skipped_no_session"))
+        return result
+
+    def grades_and_submissions(self, urls: list[str]) -> tuple[list[SiteRows], list[SiteRows]]:
+        """Return the grades and submissions of the sites."""
+        return (self.by_site(urls, self.course_grades), self.by_site(urls, self.submissions))
+
+    def set_show_all_sites(self, show_all: bool) -> None:
+        """Remember the 'All' choice."""
+        self.settings.show_all_sites = show_all
 
     def year_folder(self) -> str:
         """Return the academic year folder name (RF20)."""
@@ -167,24 +189,68 @@ class HomeFrameSmokeTests(unittest.TestCase):
         """Return the course checkboxes (one per row)."""
         return [row.winfo_children()[0] for row in self.frame._courses.winfo_children()]
 
+    def table_rows(self) -> list[tuple]:
+        """Return the values of every row of the upcoming dates table."""
+        tree = self.frame._table
+        return [tuple(tree.item(item, "values")) for item in tree.get_children()]
+
+    def loaded(self) -> bool:
+        """Return True once the table has rows and the controls are enabled again."""
+        ready = str(self.frame._sync_button.cget("state")) == "normal"
+        return ready and bool(self.table_rows())
+
     def test_courses_selection_and_sync(self) -> None:
         """Two checkboxes appear; ticking saves; syncing shows the summary."""
-        # Courses load first, then the deadlines; controls stay disabled until both end.
-        self.pump_until(lambda: "Entrega P1" in self.frame._deadlines.get())
+        # Courses load first, then the upcoming dates; controls stay disabled until both end.
+        self.pump_until(self.loaded)
         self.assertEqual(len(self.checkbuttons()), len(CHOICES))
-        self.assertEqual(self.frame._status.get(), text("courses_new"))
         self.checkbuttons()[1].invoke()
         self.assertEqual(self.app.selection, [999, 1072])
         self.frame._sync()
         self.pump_until(lambda: text("summary_new", count=1) in self.frame._status.get())
-        self.assertIn(text("summary_new", count=1), self.frame._status.get())
-        self.pump_until(lambda: "Entrega P1" in self.frame._deadlines.get())
-        self.assertIn("[SO] Entrega P1", self.frame._deadlines.get())
+        self.pump_until(self.loaded)
         self.assertEqual(str(self.frame._sync_button.cget("state")), "normal")
+
+    def test_all_sites_then_one(self) -> None:
+        """'All' is the default with two sites; one site hides the others' notes."""
+        self.pump_until(self.loaded)
+        self.assertEqual(self.frame._tabs.index("end"), 2)
+        self.assertEqual(self.frame._site.get(), text("site_all"))
+        self.assertEqual(self.table_rows()[0], ("2026-27", "SO", "Entrega P1", "lun 09/11 23:59"))
+        self.assertIn("caronte.example.test", self.frame._status.get())
+        self.assertEqual(self.frame._news_button.cget("text"), text("news_button") + " (2026-27)")
+        self.frame._status.set("")
+        self.frame._site.set("2026-27")
+        self.frame._site_selected(None)
+        self.pump_until(self.loaded)
+        self.assertFalse(self.app.settings.show_all_sites)
+        self.assertEqual(self.frame._status.get(), "")
+        self.assertEqual(self.frame._news_button.cget("text"), text("news_button"))
+
+    def test_grades_window(self) -> None:
+        """Calificaciones opens one window with the grades and the submissions."""
+        self.pump_until(self.loaded)
+        self.frame._load_grades()
+        windows = []
+
+        def find_window() -> bool:
+            """Collect the grades window once it is open."""
+            windows.extend(
+                [child for child in self.frame.winfo_children() if isinstance(child, GradesWindow)]
+            )
+            return bool(windows)
+
+        self.pump_until(find_window)
+        window = windows[0]
+        grade = window.tree.item(window.tree.get_children()[0], "values")
+        self.assertEqual(tuple(grade), ("2026-27", "Sistemes Operatius", "7,25"))
+        submission = window.submissions.item(window.submissions.get_children()[0], "values")
+        self.assertEqual(tuple(submission)[:3], ("2026-27", "SO", "P1"))
+        self.assertEqual(self.frame._grade_sources[0][0], self.app.settings.site_url)
 
     def test_folder_buttons(self) -> None:
         """The year folder and subfolder buttons show the current names (RF20)."""
-        self.pump_until(lambda: "Entrega P1" in self.frame._deadlines.get())
+        self.pump_until(self.loaded)
         year_label = self.frame._year_folder_button.cget("text")
         self.assertEqual(year_label, text("year_folder_button", name="2026-27"))
         none = text("subfolder_button", name=text("subfolder_none"))

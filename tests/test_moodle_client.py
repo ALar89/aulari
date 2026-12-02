@@ -64,9 +64,13 @@ class FakeSession:
         self.headers = {}
         self.closed = False
 
-    def post(self, url: str, data: dict, timeout: float, stream: bool = False) -> FakeResponse:
-        """Record the request and return the next queued response."""
-        self.calls.append({"url": url, "data": data, "timeout": timeout, "stream": stream})
+    def post(
+        self, url: str, data: dict | str, timeout: float, stream: bool = False, **options: object
+    ) -> FakeResponse:
+        """Record the request (with any extra options) and return the next queued response."""
+        call = {"url": url, "data": data, "timeout": timeout, "stream": stream}
+        call.update(options)
+        self.calls.append(call)
         return self.responses.pop(0)
 
     def close(self) -> None:
@@ -211,6 +215,61 @@ class DownloadTests(unittest.TestCase):
             with self.assertRaises(InvalidTokenError):
                 client.download(FILE_URL, target)
             self.assertFalse(target.exists())
+
+
+class PasswordLoginTests(unittest.TestCase):
+    """Tests for public_config() and request_token() (typeoflogin 1, D1)."""
+
+    def test_public_config(self) -> None:
+        """The no-login AJAX endpoint is used and its data returned."""
+        answer = [{"error": False, "data": {"typeoflogin": 1}}]
+        client, session, _ = make_client([json_response(answer)])
+        self.assertEqual(client.public_config(), {"typeoflogin": 1})
+        self.assertEqual(session.calls[0]["url"], SITE + "/lib/ajax/service-nologin.php")
+        self.assertIn("tool_mobile_get_public_config", session.calls[0]["data"])
+
+    def test_public_config_error(self) -> None:
+        """An AJAX error becomes MoodleError."""
+        answer = [{"error": True, "exception": {"errorcode": "servicenotavailable"}}]
+        client, _, _ = make_client([json_response(answer)])
+        with self.assertRaises(MoodleError):
+            client.public_config()
+
+    def test_token_only_and_no_redirects(self) -> None:
+        """The password goes in the body, redirects are off and the private token is dropped."""
+        answer = {"token": TOKEN, "privatetoken": "PRIVATE"}
+        client, session, _ = make_client([json_response(answer)])
+        self.assertEqual(client.request_token("user", "pw-secret"), TOKEN)
+        call = session.calls[0]
+        self.assertEqual(call["url"], SITE + "/login/token.php")
+        self.assertNotIn("pw-secret", call["url"])
+        expected = {"username": "user", "password": "pw-secret", "service": "moodle_mobile_app"}
+        self.assertEqual(call["data"], expected)
+        self.assertIs(call["allow_redirects"], False)
+
+    def test_http_site_is_refused(self) -> None:
+        """Without HTTPS nothing is sent."""
+        session = FakeSession([])
+        client = MoodleClient("http://moodle.example.test", "", session=session)
+        with self.assertRaises(ValueError):
+            client.request_token("user", "pw-secret")
+        self.assertEqual(session.calls, [])
+
+    def test_redirect_is_an_error(self) -> None:
+        """A redirect is never followed and the error does not contain the password."""
+        redirect = FakeResponse(303, b"", {"Location": "https://evil.example.test/"})
+        client, _, _ = make_client([redirect])
+        with self.assertRaises(requests.HTTPError) as context:
+            client.request_token("user", "pw-secret")
+        self.assertNotIn("pw-secret", str(context.exception))
+
+    def test_wrong_password(self) -> None:
+        """Moodle's 'invalidlogin' becomes MoodleError with that code."""
+        answer = {"error": "Invalid login", "errorcode": "invalidlogin"}
+        client, _, _ = make_client([json_response(answer)])
+        with self.assertRaises(MoodleError) as context:
+            client.request_token("user", "wrong")
+        self.assertEqual(context.exception.errorcode, "invalidlogin")
 
 
 class ContextManagerTests(unittest.TestCase):

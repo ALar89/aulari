@@ -1,8 +1,9 @@
 """Read-only table windows (ttk.Treeview with a scroll bar).
 
-TableWindow is used for submissions (RF17) and grades (RF18); a double
-click can open a detail. AnnouncementsWindow adds a text pane that shows
-the message of the selected announcement (RF16).
+TableWindow is used for grade details (RF18); a double click can open a
+detail. GradesWindow shows the course grades and the submissions (RF17).
+AnnouncementsWindow adds a text pane that shows the message of the
+selected announcement (RF16).
 """
 
 import tkinter as tk
@@ -15,6 +16,27 @@ PADDING = 8
 VISIBLE_ROWS = 15
 MESSAGE_LINES = 8
 CHAR_PIXELS = 8  # approximate width of one character, for column widths
+
+
+def build_table(
+    parent: tk.Misc, columns: list[tuple[str, int]], rows: list[tuple[str, ...]], height: int
+) -> ttk.Treeview:
+    """Pack a read-only table with a scroll bar into parent and return the Treeview.
+
+    columns are (heading, width in characters); all row values are already text.
+    """
+    names = [f"c{index}" for index in range(len(columns))]
+    result = ttk.Treeview(parent, columns=names, show="headings", height=height)
+    for name, (heading, width) in zip(names, columns, strict=True):
+        result.heading(name, text=heading, anchor="w")
+        result.column(name, width=width * CHAR_PIXELS, anchor="w")
+    for row in rows:
+        result.insert("", "end", values=row)
+    scroll = ttk.Scrollbar(parent, orient="vertical", command=result.yview)
+    result.configure(yscrollcommand=scroll.set)
+    scroll.pack(side="right", fill="y")
+    result.pack(side="left", fill="both", expand=True)
+    return result
 
 
 class TableWindow(tk.Toplevel):
@@ -34,23 +56,13 @@ class TableWindow(tk.Toplevel):
         self._on_open = on_open
         frame = ttk.Frame(self, padding=PADDING)
         frame.pack(fill="both", expand=True)
-        names = [f"c{index}" for index in range(len(columns))]
-        self.tree = ttk.Treeview(
-            frame, columns=names, show="headings", height=min(max(len(rows), 1), VISIBLE_ROWS)
-        )
-        for name, (heading, width) in zip(names, columns, strict=True):
-            self.tree.heading(name, text=heading, anchor="w")
-            self.tree.column(name, width=width * CHAR_PIXELS, anchor="w")
-        for row in rows:
-            self.tree.insert("", "end", values=row)
-        scroll = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=scroll.set)
-        scroll.pack(side="right", fill="y")
-        self.tree.pack(side="left", fill="both", expand=True)
+        height = min(max(len(rows), 1), VISIBLE_ROWS)
+        self.tree = build_table(frame, columns, rows, height)
         if on_open is not None:
             self.tree.bind("<Double-1>", self._double_click)
             ttk.Label(self, text=text("table_double_click_hint")).pack(anchor="w", padx=PADDING)
-        ttk.Button(self, text=text("close_button"), command=self.destroy).pack(pady=PADDING)
+        self._close_button = ttk.Button(self, text=text("close_button"), command=self.destroy)
+        self._close_button.pack(pady=PADDING)
 
     def selected_index(self) -> int | None:
         """Return the index of the selected row, or None."""
@@ -65,6 +77,27 @@ class TableWindow(tk.Toplevel):
         index = self.selected_index()
         if index is not None and self._on_open is not None:
             self._on_open(index)
+
+
+class GradesWindow(TableWindow):
+    """Course grades (double click: detail) and, below, the submissions (RF17, RF18)."""
+
+    def __init__(
+        self,
+        parent: tk.Misc,
+        grades: tuple[list[tuple[str, int]], list[tuple[str, ...]]],
+        submissions: tuple[list[tuple[str, int]], list[tuple[str, ...]]],
+        on_open: Callable[[int], None],
+    ) -> None:
+        """Build both tables; each argument is (columns, rows)."""
+        super().__init__(parent, text("grades_title"), grades[0], grades[1], on_open)
+        frame = ttk.Frame(self, padding=PADDING)
+        frame.pack(fill="both", expand=True, before=self._close_button)
+        ttk.Label(frame, text=text("submissions_heading"), font=("", 12, "bold")).pack(anchor="w")
+        table = ttk.Frame(frame)
+        table.pack(fill="both", expand=True)
+        height = min(max(len(submissions[1]), 1), VISIBLE_ROWS)
+        self.submissions = build_table(table, submissions[0], submissions[1], height)
 
 
 class AnnouncementsWindow(TableWindow):

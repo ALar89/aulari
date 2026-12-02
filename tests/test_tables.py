@@ -4,7 +4,7 @@ import tkinter as tk
 import unittest
 from datetime import UTC, datetime
 
-from aulari.app import AppError, SiteSyncResult, SyncResult
+from aulari.app import AppError, Deadline, SiteRows, SiteSyncResult, SyncResult
 from aulari.extras import Announcement, CourseGrade, GradeItem, SubmissionRow
 from aulari.sync import SyncSummary
 from aulari.texts import text
@@ -22,6 +22,35 @@ class RowTextTests(unittest.TestCase):
         rows, messages = summary.announcement_rows([Announcement("SO", "Examen", "Dilluns", WHEN)])
         self.assertEqual(rows, [("09/11/2026 23:59", "SO", "Examen")])
         self.assertEqual(messages, ["Dilluns"])
+
+    def test_deadline_rows(self) -> None:
+        """Course, event and the date with its weekday in Madrid time."""
+        rows = summary.deadline_rows([Deadline(WHEN, "SO", "Entrega P1"), Deadline(WHEN, "", "X")])
+        self.assertEqual(rows[0], ("SO", "Entrega P1", "lun 09/11 23:59"))
+        self.assertEqual(rows[1][0], "—")
+
+    def test_all_submission_rows(self) -> None:
+        """Rows of every site are merged by date with the site first; skips become notes."""
+        first = SubmissionRow("SO", "Late", 2000, "new", "", False)
+        second = SubmissionRow("BD", "Early", 1000, "submitted", "8", False)
+        rows, sources, notes = summary.site_rows(
+            [
+                SiteRows("https://e-aules.uab.cat/2026-27", [first]),
+                SiteRows("https://caronte.uab.cat", [second]),
+                SiteRows("https://x.test/2025-26", skipped_key="site_skipped_no_session"),
+            ],
+            summary.submission_rows,
+            summary.submission_order,
+        )
+        self.assertEqual(sources[0], ("https://caronte.uab.cat", second))
+        self.assertEqual(
+            [row[:3] for row in rows],
+            [
+                ("caronte.uab.cat", "BD", "Early"),
+                ("2026-27", "SO", "Late"),
+            ],
+        )
+        self.assertEqual(notes, "2025-26: " + text("site_skipped_no_session"))
 
     def test_submission_rows(self) -> None:
         """Statuses are translated, missing dates become a dash."""

@@ -1,4 +1,8 @@
-"""Main screen: course selection, destination folder, sync with progress (RF3, RF10).
+"""Main screen with two tabs (RF3, RF10, RF15-RF18).
+
+Tab 1 lists the submissions (of the active site or, with 'All', of every
+site) with the upcoming dates and the news, announcements and grades
+buttons. Tab 2 holds the course selection, destination folder and sync.
 
 Network and disk work runs in the Worker thread; this frame only touches
 widgets from the main thread, in the worker callbacks.
@@ -28,24 +32,59 @@ from aulari.ui.news_window import NewsWindow
 from aulari.ui.summary import (
     announcement_rows,
     course_label,
-    deadline_line,
+    deadline_order,
+    deadline_rows,
     grade_rows,
     item_rows,
     progress_text,
+    site_rows,
+    submission_order,
     submission_rows,
     summary_text,
     sync_all_text,
 )
-from aulari.ui.table_window import AnnouncementsWindow, TableWindow
+from aulari.ui.table_window import AnnouncementsWindow, GradesWindow, TableWindow, build_table
 from aulari.ui.worker import Worker
 
 PADDING = 12
+LIST_ROWS = 20  # visible rows of the upcoming dates table (it grows with the window)
+SITE_COLUMN_WIDTH = 16
+
+
+def site_column() -> tuple[str, int]:
+    """Return the column that names the site of each row (academic year or host)."""
+    result = (text("column_site"), SITE_COLUMN_WIDTH)
+    return result
+
+
+def deadline_columns() -> list[tuple[str, int]]:
+    """Return the columns of the upcoming dates table: (heading, width in characters)."""
+    result = [
+        site_column(),
+        (text("column_course"), 12),
+        (text("column_event"), 52),
+        (text("column_date"), 16),
+    ]
+    return result
+
+
+def submission_columns() -> list[tuple[str, int]]:
+    """Return the columns of the submissions table: (heading, width in characters)."""
+    result = [
+        site_column(),
+        (text("column_course"), 10),
+        (text("column_task"), 38),
+        (text("column_due"), 16),
+        (text("column_status"), 12),
+        (text("column_grade"), 10),
+        (text("column_comments"), 11),
+    ]
+    return result
 
 
 def site_label(site_url: str) -> str:
-    """Return the academic year of a site ('2026-27'), or its URL if it has none."""
-    year = organizer.academic_year_from_site(site_url)
-    result = year if year is not None else site_url
+    """Return the academic year of a site ('2026-27'), or its host if it has none."""
+    result = organizer.site_label(site_url)
     return result
 
 
@@ -90,28 +129,49 @@ class HomeFrame(ttk.Frame):
         self._cancel = threading.Event()
         self._destination = tk.StringVar(value=app.settings.destination)
         self._status = tk.StringVar()
-        self._deadlines = tk.StringVar()
         self._announcements: list[Announcement] = []
-        self._grades: list[CourseGrade] = []
+        self._grade_sources: list[tuple[str, CourseGrade]] = []
+        # With several sites 'All' is the default; the choice is remembered.
+        self._all_sites = len(self._site_urls) > 1 and app.settings.show_all_sites
+        if self._all_sites:
+            self._site.set(text("site_all"))
+        self._table: ttk.Treeview | None = None
         self._build()
         self._load_courses()
 
     # --- widgets -------------------------------------------------------
 
     def _build(self) -> None:
-        """Create and place the widgets."""
+        """Create the top bar, the two tabs and the progress and status lines."""
+        self._build_top_bar()
+        self._tabs = ttk.Notebook(self)
+        self._tabs.pack(fill="both", expand=True, pady=(PADDING, 0))
+        self._list_tab = ttk.Frame(self._tabs, padding=PADDING)
+        self._sync_tab = ttk.Frame(self._tabs, padding=PADDING)
+        self._tabs.add(self._list_tab, text=text("deadlines_title"))
+        site = site_label(self._app.settings.site_url)
+        self._tabs.add(self._sync_tab, text=text("tab_sync", site=site))
+        self._build_list_tab()
+        self._build_sync_tab()
+        self._progress = ttk.Progressbar(self, mode="determinate")
+        self._progress.pack(fill="x", pady=(PADDING, 0))
+        ttk.Label(self, textvariable=self._status, wraplength=WRAP_PIXELS, justify="left").pack(
+            anchor="w", pady=(PADDING // 2, 0)
+        )
+
+    def _build_top_bar(self) -> None:
+        """Create the site selector ('All' lists every site) and the session buttons."""
         top = ttk.Frame(self)
         top.pack(fill="x")
         ttk.Label(top, text=text("site_label")).pack(side="left")
+        values = list(self._site_urls)
+        if len(values) > 1:
+            values.append(text("site_all"))
         self._site_box = ttk.Combobox(
-            top, textvariable=self._site, values=list(self._site_urls), state="readonly", width=12
+            top, textvariable=self._site, values=values, state="readonly", width=16
         )
         self._site_box.pack(side="left", padx=(PADDING // 2, 0))
         self._site_box.bind("<<ComboboxSelected>>", self._site_selected)
-        self._year_folder_button = ttk.Button(
-            top, text=self._year_folder_text(), command=self._ask_year_folder
-        )
-        self._year_folder_button.pack(side="left", padx=(PADDING // 2, 0))
         self._add_site_button = ttk.Button(
             top, text=text("add_site_button"), command=self._add_site
         )
@@ -123,23 +183,43 @@ class HomeFrame(ttk.Frame):
         self._logout_button = ttk.Button(top, text=text("logout_button"), command=self._logout)
         self._logout_button.pack(side="right")
 
-        ttk.Label(self, text=text("courses_title"), font=("", 12, "bold")).pack(
-            anchor="w", pady=(PADDING, 0)
+    def _build_list_tab(self) -> None:
+        """Tab 1: the upcoming dates of the chosen sites and the buttons below (RF15)."""
+        tab = self._list_tab
+        self._table_area = ttk.Frame(tab)
+        self._table_area.pack(fill="both", expand=True)
+        self._show_table([])
+        buttons = ttk.Frame(tab)
+        buttons.pack(fill="x", pady=(PADDING, 0))
+        self._refresh_button = ttk.Button(
+            buttons, text=text("refresh_button"), command=self._load_list, style="Accent.TButton"
         )
-        self._courses = ttk.Frame(self)
+        self._refresh_button.pack(side="left")
+        self._news_button = ttk.Button(buttons, text=text("news_button"), command=self._show_news)
+        self._news_button.pack(side="left", padx=(PADDING // 2, 0))
+        self._announcements_button = ttk.Button(
+            buttons, text=text("announcements_button"), command=self._show_announcements
+        )
+        self._announcements_button.pack(side="left", padx=(PADDING // 2, 0))
+        self._grades_button = ttk.Button(
+            buttons, text=text("grades_button"), command=self._load_grades
+        )
+        self._grades_button.pack(side="left", padx=(PADDING // 2, 0))
+        self._update_site_names()
+
+    def _build_sync_tab(self) -> None:
+        """Tab 2: courses to sync, destination, automatic sync and the sync buttons."""
+        tab = self._sync_tab
+        ttk.Label(tab, text=text("courses_title"), font=("", 12, "bold")).pack(anchor="w")
+        self._courses = ttk.Frame(tab)
         self._courses.pack(fill="x")
-
-        ttk.Label(self, text=text("deadlines_title"), font=("", 12, "bold")).pack(
-            anchor="w", pady=(PADDING, 0)
-        )
-        ttk.Label(self, textvariable=self._deadlines, justify="left").pack(anchor="w")
-
         self._build_destination_rows()
         self._build_auto_row()
-
-        buttons = ttk.Frame(self)
+        buttons = ttk.Frame(tab)
         buttons.pack(fill="x", pady=(PADDING, 0))
-        self._sync_button = ttk.Button(buttons, text=text("sync_button"), command=self._sync)
+        self._sync_button = ttk.Button(
+            buttons, text=text("sync_button"), command=self._sync, style="Accent.TButton"
+        )
         self._sync_button.pack(side="left")
         self._sync_all_button = ttk.Button(
             buttons, text=text("sync_all_button"), command=self._sync_all
@@ -151,39 +231,18 @@ class HomeFrame(ttk.Frame):
             command=functools.partial(self._sync, restore_missing=True),
         )
         self._restore_button.pack(side="left", padx=(PADDING, 0))
-        self._news_button = ttk.Button(buttons, text=text("news_button"), command=self._show_news)
-        self._news_button.pack(side="left", padx=(PADDING, 0))
         self._cancel_button = ttk.Button(
             buttons, text=text("cancel_button"), command=self._cancel_sync, state="disabled"
         )
         self._cancel_button.pack(side="left", padx=(PADDING, 0))
 
-        extra = ttk.Frame(self)
-        extra.pack(fill="x", pady=(PADDING // 2, 0))
-        self._announcements_button = ttk.Button(
-            extra, text=text("announcements_button"), command=self._show_announcements
-        )
-        self._announcements_button.pack(side="left")
-        self._submissions_button = ttk.Button(
-            extra, text=text("submissions_button"), command=self._load_submissions
-        )
-        self._submissions_button.pack(side="left", padx=(PADDING, 0))
-        self._grades_button = ttk.Button(
-            extra, text=text("grades_button"), command=self._load_grades
-        )
-        self._grades_button.pack(side="left", padx=(PADDING, 0))
-        self._progress = ttk.Progressbar(self, mode="determinate")
-        self._progress.pack(fill="x", pady=(PADDING, 0))
-        ttk.Label(self, textvariable=self._status, wraplength=WRAP_PIXELS, justify="left").pack(
-            anchor="w", pady=(PADDING, 0)
-        )
-
     def _build_destination_rows(self) -> None:
-        """Create the destination folder row and the campus subfolder button (RF20)."""
-        ttk.Label(self, text=text("destination_label"), font=("", 12, "bold")).pack(
+        """Create the destination folder row and the folder name buttons (RF20, RF21)."""
+        tab = self._sync_tab
+        ttk.Label(tab, text=text("destination_label"), font=("", 12, "bold")).pack(
             anchor="w", pady=(PADDING, 0)
         )
-        row = ttk.Frame(self)
+        row = ttk.Frame(tab)
         row.pack(fill="x")
         ttk.Entry(row, textvariable=self._destination, state="readonly").pack(
             side="left", fill="x", expand=True
@@ -194,12 +253,16 @@ class HomeFrame(ttk.Frame):
         self._choose_button.pack(side="left", padx=(PADDING, 0))
         self._open_button = ttk.Button(row, text=text("open_folder"), command=self._open_folder)
         self._open_button.pack(side="left", padx=(PADDING, 0))
-        names_row = ttk.Frame(self)
+        names_row = ttk.Frame(tab)
         names_row.pack(fill="x", pady=(PADDING // 2, 0))
+        self._year_folder_button = ttk.Button(
+            names_row, text=self._year_folder_text(), command=self._ask_year_folder
+        )
+        self._year_folder_button.pack(side="left")
         self._subfolder_button = ttk.Button(
             names_row, text=self._subfolder_text(), command=self._ask_subfolder
         )
-        self._subfolder_button.pack(side="left")
+        self._subfolder_button.pack(side="left", padx=(PADDING // 2, 0))
         ttk.Label(names_row, text=text("space_style_label")).pack(side="left", padx=(PADDING, 0))
         self._style_labels = {text(key): style for style, key in SPACE_STYLE_KEYS.items()}
         self._space_style = tk.StringVar(value=self._style_label(self._app.settings.space_style))
@@ -215,7 +278,7 @@ class HomeFrame(ttk.Frame):
 
     def _build_auto_row(self) -> None:
         """Create the automatic sync checkbox and interval selector (D7)."""
-        auto_row = ttk.Frame(self)
+        auto_row = ttk.Frame(self._sync_tab)
         auto_row.pack(fill="x", pady=(PADDING // 2, 0))
         self._auto = tk.BooleanVar(value=self._app.settings.auto_sync_hours > 0)
         self._auto_check = ttk.Checkbutton(
@@ -241,9 +304,9 @@ class HomeFrame(ttk.Frame):
         self._sync_button.configure(state=state)
         self._sync_all_button.configure(state=state)
         self._restore_button.configure(state=state)
+        self._refresh_button.configure(state=state)
         self._news_button.configure(state=state)
         self._announcements_button.configure(state=state)
-        self._submissions_button.configure(state=state)
         self._grades_button.configure(state=state)
         self._choose_button.configure(state=state)
         self._open_button.configure(state=state)
@@ -301,27 +364,44 @@ class HomeFrame(ttk.Frame):
         self._status.set(text("courses_new") if new_courses else "")
         if not self._choices:
             self._status.set(text("courses_none"))
-        self._load_deadlines()
+        self._load_list()
 
-    # --- upcoming deadlines (RF15) -------------------------------------
+    # --- upcoming dates (tab 1, RF15) and 'All' sites ------------------
 
-    def _load_deadlines(self) -> None:
-        """Fetch the upcoming deadlines in the background (controls stay disabled)."""
+    def _chosen_sites(self) -> list[str]:
+        """Return the sites the selector shows: every site with 'All', else the active one."""
+        result = self._app.sites() if self._all_sites else [self._app.settings.site_url]
+        return result
+
+    def _show_table(self, rows: list[tuple[str, ...]]) -> None:
+        """Replace the upcoming dates table with a new one."""
+        for child in self._table_area.winfo_children():
+            child.destroy()
+        self._table = build_table(self._table_area, deadline_columns(), rows, LIST_ROWS)
+
+    def _load_list(self) -> None:
+        """Fetch the upcoming dates of the chosen sites in the background."""
         self._set_busy(True)
-        self._deadlines.set(text("deadlines_loading"))
-        task = functools.partial(self._app.upcoming_deadlines, self._choices)
-        self._worker.start(task, self._deadlines_loaded, self._deadlines_failed)
+        task = functools.partial(
+            self._app.by_site, self._chosen_sites(), self._app.upcoming_deadlines
+        )
+        self._worker.start(task, self._list_loaded, self._task_failed)
 
-    def _deadlines_loaded(self, deadlines: object) -> None:
-        """Main thread: show one line per deadline."""
-        lines = [deadline_line(deadline) for deadline in deadlines]
-        self._deadlines.set("\n".join(lines) if lines else text("deadlines_none"))
+    def _list_loaded(self, results: object) -> None:
+        """Main thread: fill the table; notes on skipped or failed sites."""
+        rows, _, notes = site_rows(list(results), deadline_rows, deadline_order)
+        self._show_table(rows)
+        if notes:
+            self._status.set(notes)
+        elif not rows:
+            self._status.set(text("deadlines_none"))
         self._set_busy(False)
 
-    def _deadlines_failed(self, error: Exception) -> None:
-        """Main thread: deadlines are optional; show a short note and go on."""
-        self._deadlines.set(text("deadlines_unavailable"))
-        self._task_failed(error)
+    def _update_site_names(self) -> None:
+        """With 'All', name the active site on the buttons that only work for it."""
+        suffix = f" ({site_label(self._app.settings.site_url)})" if self._all_sites else ""
+        self._announcements_button.configure(text=text("announcements_button") + suffix)
+        self._news_button.configure(text=text("news_button") + suffix)
 
     def _ask_alias(self, choice: CourseChoice) -> None:
         """Ask for a new folder alias and rename the course folder (RF4)."""
@@ -350,7 +430,7 @@ class HomeFrame(ttk.Frame):
 
     def _year_folder_text(self) -> str:
         """Return the label of the academic year folder button."""
-        result = text("year_folder_button", name=self._app.year_folder() or "?")
+        result = text("year_folder_button", name=self._app.year_folder())
         return result
 
     def _subfolder_text(self) -> str:
@@ -361,19 +441,18 @@ class HomeFrame(ttk.Frame):
 
     def _ask_year_folder(self) -> None:
         """Ask for the folder name of this academic year and rename it (RF20)."""
-        year = organizer.academic_year_from_site(self._app.settings.site_url)
+        year = organizer.site_label(self._app.settings.site_url)
         current = self._app.year_folder()
-        if year is not None and current is not None:
-            new_name = simpledialog.askstring(
-                text("app_title"),
-                text("year_folder_prompt", year=year),
-                initialvalue=current,
-                parent=self,
-            )
-            if new_name is not None and new_name.strip() != current:
-                self._set_busy(True)
-                task = functools.partial(self._app.rename_year_folder, new_name)
-                self._worker.start(task, self._year_folder_done, self._task_failed)
+        new_name = simpledialog.askstring(
+            text("app_title"),
+            text("year_folder_prompt", year=year),
+            initialvalue=current,
+            parent=self,
+        )
+        if new_name is not None and new_name.strip() != current:
+            self._set_busy(True)
+            task = functools.partial(self._app.rename_year_folder, new_name)
+            self._worker.start(task, self._year_folder_done, self._task_failed)
 
     def _year_folder_done(self, name: object) -> None:
         """Main thread: the academic year folder was renamed."""
@@ -512,7 +591,7 @@ class HomeFrame(ttk.Frame):
         for item in items:
             if item.result is not None:
                 self._announcements.extend(item.result.announcements)
-        self._load_deadlines()
+        self._load_list()
         if self._announcements and messagebox.askyesno(
             text("app_title"),
             text("announcements_notice", count=len(self._announcements)),
@@ -541,7 +620,7 @@ class HomeFrame(ttk.Frame):
             if result.summary.invalid_token:
                 self._session_expired()
             else:
-                self._load_deadlines()
+                self._load_list()
                 if result.announcements and messagebox.askyesno(
                     text("app_title"),
                     text("announcements_notice", count=len(result.announcements)),
@@ -559,51 +638,35 @@ class HomeFrame(ttk.Frame):
         else:
             self._status.set(text("announcements_none"))
 
-    def _load_submissions(self) -> None:
-        """Fetch the submission state of the selected courses in the background (RF17)."""
-        self._set_busy(True)
-        self._status.set(text("loading"))
-        task = functools.partial(self._app.submissions, self._choices)
-        self._worker.start(task, self._submissions_loaded, self._task_failed)
-
-    def _submissions_loaded(self, rows: object) -> None:
-        """Main thread: open the submissions table."""
-        self._set_busy(False)
-        self._status.set("" if rows else text("no_rows"))
-        columns = [
-            (text("column_course"), 10),
-            (text("column_task"), 40),
-            (text("column_due"), 16),
-            (text("column_status"), 12),
-            (text("column_grade"), 10),
-            (text("column_comments"), 11),
-        ]
-        TableWindow(self, text("submissions_title"), columns, submission_rows(list(rows)))
-
     def _load_grades(self) -> None:
-        """Fetch the overall grade of each course in the background (RF18)."""
+        """Fetch the grades and the submissions of the chosen sites (RF17, RF18)."""
         self._set_busy(True)
         self._status.set(text("loading"))
-        task = functools.partial(self._app.course_grades, self._choices)
+        task = functools.partial(self._app.grades_and_submissions, self._chosen_sites())
         self._worker.start(task, self._grades_loaded, self._task_failed)
 
-    def _grades_loaded(self, grades: object) -> None:
-        """Main thread: open the grades table; a double click shows the detail."""
+    def _grades_loaded(self, results: object) -> None:
+        """Main thread: open the grades window; a double click on a grade shows the detail."""
         self._set_busy(False)
-        self._status.set("")
-        self._grades = list(grades)
-        columns = [(text("column_course"), 60), (text("column_grade"), 12)]
-        TableWindow(
-            self, text("grades_title"), columns, grade_rows(self._grades), self._load_grade_items
+        grades, submissions = results
+        grade_table, self._grade_sources, grade_notes = site_rows(list(grades), grade_rows)
+        submission_table, _, _ = site_rows(list(submissions), submission_rows, submission_order)
+        self._status.set(grade_notes)
+        grade_columns = [site_column(), (text("column_course"), 50), (text("column_grade"), 12)]
+        GradesWindow(
+            self,
+            (grade_columns, grade_table),
+            (submission_columns(), submission_table),
+            self._load_grade_items,
         )
 
     def _load_grade_items(self, index: int) -> None:
-        """Fetch the grade report of the course in row index (RF18)."""
+        """Fetch the grade report of the course in row index, on its own site (RF18)."""
         if not self._worker.is_busy():
-            grade = self._grades[index]
+            site_url, grade = self._grade_sources[index]
             self._set_busy(True)
             self._status.set(text("loading"))
-            task = functools.partial(self._app.grade_items, grade.course_id)
+            task = functools.partial(self._app.site_grade_items, site_url, grade.course_id)
             done = functools.partial(self._grade_items_loaded, grade.course_name)
             self._worker.start(task, done, self._task_failed)
 
@@ -642,11 +705,19 @@ class HomeFrame(ttk.Frame):
     # --- academic year sites (RF19) -------------------------------------
 
     def _site_selected(self, _event: tk.Event) -> None:
-        """Switch to the academic year chosen in the selector."""
-        url = self._site_urls.get(self._site.get(), self._app.settings.site_url)
+        """Show every site ('All'), or switch to the academic year chosen in the selector."""
+        choice = self._site.get()
+        url = self._site_urls.get(choice, self._app.settings.site_url)
         try:
-            self._app.switch_site(url)
-            self._on_site_changed()
+            self._app.set_show_all_sites(choice == text("site_all"))
+            if choice == text("site_all") or url == self._app.settings.site_url:
+                # 'All' only changes the list; the active site and tab 2 stay as they are.
+                self._all_sites = choice == text("site_all")
+                self._update_site_names()
+                self._load_list()
+            else:
+                self._app.switch_site(url)
+                self._on_site_changed()
         except (AppError, OSError) as error:
             self._status.set(error_message(error))
 

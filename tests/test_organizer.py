@@ -142,6 +142,12 @@ class AcademicYearTests(unittest.TestCase):
         self.assertIsNone(organizer.academic_year_from_site("https://moodle.example.org"))
         self.assertIsNone(organizer.academic_year_from_site("https://x.org/2026-30"))
 
+    def test_site_label(self) -> None:
+        """The label is the year, or the host when the URL has no year."""
+        self.assertEqual(organizer.site_label("https://e-aules.uab.cat/2026-27"), "2026-27")
+        self.assertEqual(organizer.site_label("https://caronte.uab.cat"), "caronte.uab.cat")
+        self.assertEqual(organizer.site_label("https://Caronte.uab.cat/moodle/"), "caronte.uab.cat")
+
     def test_year_from_startdate(self) -> None:
         """Cutoff on 1 September; 0 means no academic year."""
         september = int(datetime(2026, 9, 3, tzinfo=UTC).timestamp())

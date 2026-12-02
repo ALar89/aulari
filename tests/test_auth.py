@@ -71,6 +71,11 @@ class FakeClient:
         """Return site_info."""
         return self.site_info
 
+    def request_token(self, username: str, password: str) -> str:
+        """Return the token that login/token.php would give."""
+        self.credentials = (username, password)
+        return TOKEN
+
 
 class KeyringTestCase(unittest.TestCase):
     """Base class that swaps the real keyring for a MemoryKeyring."""
@@ -206,6 +211,38 @@ class LoginTests(KeyringTestCase):
             auth.login(
                 SITE, make_redirect(SITE, PASSPORT, TOKEN), PASSPORT, client_factory=OtherSiteClient
             )
+        self.assertEqual(self.memory.store, {})
+
+
+class PasswordLoginTests(KeyringTestCase):
+    """Tests for password_login() (typeoflogin 1)."""
+
+    def setUp(self) -> None:
+        """Forget clients created by other tests."""
+        super().setUp()
+        FakeClient.instances = []
+
+    def test_stores_only_the_token(self) -> None:
+        """The token is validated with site_info and stored; the password is not kept."""
+        user_id = auth.password_login(SITE + "/", "user", "pw-secret", client_factory=FakeClient)
+        self.assertEqual(user_id, USER_ID)
+        self.assertEqual(self.memory.store, {("aulari", "moodle.example.test/2026-27|42"): TOKEN})
+        self.assertNotIn("pw-secret", repr(self.memory.store))
+        self.assertEqual(FakeClient.instances[0].credentials, ("user", "pw-secret"))
+        self.assertEqual(FakeClient.instances[1].token, TOKEN)
+
+    def test_strange_token_is_refused(self) -> None:
+        """A token with an unexpected format is never stored."""
+
+        class StrangeTokenClient(FakeClient):
+            """Fake client whose token.php answer is not a Moodle token."""
+
+            def request_token(self, username: str, password: str) -> str:
+                """Return something that is not a token."""
+                return "not a token!"
+
+        with self.assertRaises(ValueError):
+            auth.password_login(SITE, "user", "pw", client_factory=StrangeTokenClient)
         self.assertEqual(self.memory.store, {})
 
 

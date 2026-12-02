@@ -16,7 +16,7 @@ class RedactTextTests(unittest.TestCase):
 
     def test_query_parameters(self) -> None:
         """Every secret query parameter loses its value."""
-        for name in ["token", "wstoken", "privatetoken", "userprivateaccesskey"]:
+        for name in ["token", "wstoken", "privatetoken", "userprivateaccesskey", "password"]:
             text = f"https://site/x.php?a=1&{name}={SECRET}&b=2"
             redacted = redact(text)
             self.assertNotIn(SECRET, redacted)
@@ -29,7 +29,8 @@ class RedactTextTests(unittest.TestCase):
 
     def test_json_fields(self) -> None:
         """Secrets inside JSON bodies are redacted."""
-        text = f'{{"token": "{SECRET}", "privatetoken":"{SECRET}", "userid": 5}}'
+        text = f'{{"token": "{SECRET}", "privatetoken":"{SECRET}", "password": "{SECRET}", '
+        text = text + '"userid": 5}'
         redacted = redact(text)
         self.assertNotIn(SECRET, redacted)
         self.assertIn('"userid": 5', redacted)

@@ -8,11 +8,11 @@ Claude Code no las toma por su cuenta. Cada una lleva la opción recomendada.
 
 | ID | Decisión | Recomendación |
 |---|---|---|
-| D1 | Método de inicio de sesión | **ACEPTADA (2026-11-06): flujo de navegador** (`launch.php`, §4). El QR solo funciona si el cliente se hace pasar por la app oficial (comprobación de User-Agent `MoodleMobile`), lo que choca con la normativa TIC de la UAB. Se confirma en la Fase 1. |
+| D1 | Método de inicio de sesión | **ACEPTADA (2026-11-06): flujo de navegador** (`launch.php`, §4). El QR solo funciona si el cliente se hace pasar por la app oficial (comprobación de User-Agent `MoodleMobile`), lo que choca con la normativa TIC de la UAB. Se confirma en la Fase 1. **Ampliada (2026-12-02):** si la configuración pública del sitio dice `typeoflogin` 1 (solo usuario y contraseña en la app, como Caronte, §10), `launch.php` no funciona y la app pide usuario y contraseña y los envía a `login/token.php` (§4). Con cualquier otro valor, o si la configuración no responde, sigue el flujo de navegador. |
 | D2 | Varios PCs con la misma carpeta sincronizada | **ACEPTADA (2026-11-06): un único equipo propietario en la v1** (§6). Dos registros independientes sobre una carpeta compartida generan duplicados y copias en conflicto. |
 | D3 | Calendario | **ACEPTADA (2026-11-06): exportador propio** con `core_calendar_get_calendar_events` (§8). Más código, pero controlamos el formato y la ventana de fechas, y no hay que guardar un segundo secreto (el token de exportación). |
 | D4 | Alias de asignatura | **ACEPTADA (2026-11-06): conservar los conectores "i"/"y" en minúscula** (`CiOE`, `SDiLDH`). |
-| D6 | Curso académico de la carpeta (RF6) | **PARCIALMENTE ACEPTADA (2026-11-06):** en e-aules (UAB) se toma de la ruta de `wwwroot` (`2026-27`), porque cada curso es un sitio y `startdate` no es fiable (§10). **Pendiente:** estudiar cómo organizan los cursos otros Moodle antes de fijar la regla general (respaldo con `startdate`, o que el usuario confirme el curso al añadir el sitio). |
+| D6 | Curso académico de la carpeta (RF6) | **PARCIALMENTE ACEPTADA (2026-11-06):** en e-aules (UAB) se toma de la ruta de `wwwroot` (`2026-27`), porque cada curso es un sitio y `startdate` no es fiable (§10). **Pendiente:** estudiar cómo organizan los cursos otros Moodle antes de fijar la regla general (respaldo con `startdate`, o que el usuario confirme el curso al añadir el sitio). **Ampliada (2026-12-02):** un sitio sin año en la URL (Caronte) usa el nombre del host (`caronte.uab.cat`) como carpeta, etiqueta y clave del registro; no se usa el año de la fecha actual para no descargarlo todo otra vez al cambiar de curso. |
 | D7 | Sincronización automática | **ACEPTADA (2026-11-07):** tarea del Programador de tareas de Windows solo para el usuario (`Aulari.exe --background`), al iniciar sesión y cada 24 h por defecto (opciones: 12 h, 6 h; nunca menos de 6 h). Sin dependencias nuevas; aviso en una ventana pequeña propia solo si hay archivos o avisos nuevos, o si la sesión ha caducado. |
 | D8 | Versión para macOS | **ACEPTADA (2026-11-10, PR #4 de wilantr0):** solo Apple Silicon (arm64); `.app` en un `.dmg`, compilado en GitHub con atestación y publicado en la misma versión que el `.exe`; sin firmar ni notarizar (requiere una cuenta de pago de Apple); identificador `io.github.alar89.aulari`, que no se cambia nunca (macOS le asocia el acceso al Llavero). Datos en `~/Library/Application Support/aulari`. Login manual con el botón «Copiar dirección de inicio» mientras no haya login automático. |
 | D5 | Nombre del proyecto | "Moodle" es marca registrada. **Revisado el 2026-11-06:** la política de marcas de Moodle (moodle.com/trademarks) dice que no se puede usar "Moodle" en el nombre del software, sin distinguir "… for Moodle"; solo se permite describir la integración ("works with Moodle™"). Recomendado: nombre propio sin "Moodle" y la integración en la descripción; nunca el logotipo de Moodle ni de la UAB. **ACEPTADA (2026-11-06): «Aulari»** (libre en PyPI; en GitHub solo repositorios vacíos con nombres parecidos). Descripción: «Funciona con Moodle™». |
@@ -46,11 +46,11 @@ Claude Code no las toma por su cuenta. Cada una lleva la opción recomendada.
 |---|---|
 | RF13 | Botón «Abrir carpeta» del destino en el Explorador (nunca abre archivos descargados). |
 | RF14 | Archivo `Novedades.txt` en `<destino>/<curso académico>/` con lo nuevo y actualizado de cada sincronización (sustituye a la lista en la ventana, que no cabía). |
-| RF15 | Próximas entregas y fechas en la ventana principal, a partir de los eventos del calendario. |
+| RF15 | Próximas entregas y fechas en la ventana principal, a partir de los eventos del calendario. **Desde el 2026-12-02** son la primera pestaña («Próximas entregas»): una tabla grande con curso, asignatura, evento y fecha, con «Actualizar», novedades, avisos y calificaciones debajo; la selección de asignaturas, la carpeta y la sincronización están en la pestaña «Sincronización». |
 | RF16 | Aviso de anuncios nuevos del foro de avisos (`news`) de cada asignatura: título y asignatura, sin guardar los foros. |
-| RF17 | Estado de las entregas propias de cada tarea (entregada o no, nota y comentarios del profesor). |
-| RF18 | Botón «Calificaciones» que abre una tabla con todas las asignaturas y su nota. |
-| RF19 | Varios cursos académicos (sitios) a la vez, según D6: selector «Curso» en la ventana, añadir y quitar cursos; cada sitio guarda su usuario, token y selección. Se sincroniza solo el curso activo. |
+| RF17 | Estado de las entregas propias de cada tarea (entregada o no, nota y comentarios del profesor). Desde el 2026-12-02 se muestra en la ventana «Calificaciones», debajo de las notas (RF18). |
+| RF18 | Botón «Calificaciones» que abre una tabla con todas las asignaturas y su nota (doble clic: detalle). Desde el 2026-12-02 la misma ventana muestra también las entregas (RF17). |
+| RF19 | Varios cursos académicos (sitios) a la vez, según D6: selector «Curso» en la ventana, añadir y quitar cursos; cada sitio guarda su usuario, token y selección. Se sincroniza solo el curso activo. La opción «Todos» del selector (2026-12-02, por defecto con varios sitios y recordada en `show_all_sites`) junta las próximas entregas y la ventana «Calificaciones» de todos los sitios con sesión (`CampusApp.by_site`), con una columna «Curso»; un sitio sin sesión o con error se indica y no detiene los demás. Novedades, avisos y la pestaña «Sincronización» siguen con el sitio activo. |
 
 **Ampliación acordada el 2026-11-10** (para encajar Aulari en una estructura de carpetas que el usuario ya tiene):
 
@@ -67,6 +67,7 @@ Verificado en el código fuente de Moodle 4.5 (ver §10):
 
 - **QR** (`tool_mobile_get_tokens_for_qr_login`): exige User-Agent de la app oficial, HTTPS, clave de 10 minutos y, por defecto, la misma IP. Un cliente de terceros solo funciona falseando el User-Agent. **Descartado salvo que la Fase 1 demuestre lo contrario sin falsear nada.**
 - **Flujo de navegador** (`admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=<aleatorio>&urlscheme=<esquema>`): el usuario inicia sesión en su navegador (SSO incluido) y Moodle redirige a `<esquema>://token=<base64>`. No comprueba el User-Agent. Requiere que `typeoflogin` sea navegador, navegador integrado o haya OAuth2. En Windows, o se registra el esquema de URL o el usuario copia la URL final y el script la lee con `getpass`.
+- **Usuario y contraseña** (`login/token.php`, solo con `typeoflogin` 1): POST con `username`, `password` y `service=moodle_mobile_app`, solo por HTTPS y sin seguir redirecciones. Se guarda solo `token` (igual que en el flujo de navegador se valida con `core_webservice_get_site_info`); la contraseña no se guarda ni se registra (el filtro de logs censura `password=`), y el campo se vacía al enviarla.
 - **"Claves de seguridad"** del perfil: **no sirve**, desde Moodle 4.3 no muestra el valor del token.
 - El token caduca (por defecto 12 semanas; no verificado en e-aules). En e-aules, Preferencias no tiene «Claves de seguridad»: el estudiante no puede revocar el token por su cuenta. Ante `invalidtoken`, parar la sincronización limpiamente y pedir iniciar sesión de nuevo.
 - Se descarta y nunca se guarda `privatetoken`.
@@ -136,6 +137,7 @@ Verificado en el código fuente de Moodle 4.5 (ver §10):
 
 - **Plataformas:** Windows; macOS (Apple Silicon) desde la 0.4.0 (D8), todavía con enlaces `.url` en lugar de `.webloc`; Linux, más adelante.
 - **Idiomas:** interfaz en catalán, castellano e inglés (`strings/ca.json`, `es.json`, `en.json`); por defecto sigue el idioma de Windows y se puede cambiar desde la ventana (hecho el 2026-11-07).
+- **Tema:** el nativo de cada sistema (`vista` en Windows, `aqua` en macOS), solo con letra de 10 puntos, filas de tabla más altas y pestañas con más margen (`ui/theme.py`). Decidido el 2026-12-02: se probó una paleta oscura propia sobre `clam` (pestañas y barras con demasiado contraste) y se descartó `sv-ttk` para no añadir dependencias; Tk no dibuja los controles nativos de Windows en modo oscuro, así que la ventana es siempre clara.
 - **Sin IA en el núcleo.**
 - **Robustez:** un fallo en un archivo o curso no detiene la sincronización.
 - **Logs:** pueden contener IDs y nombres de archivo; nunca el token, el nombre o el correo del usuario, ni respuestas completas. Rotación en la carpeta de datos de la app.
@@ -279,7 +281,12 @@ Todas las funciones responden a un estudiante en e-aules:
 
 - RF20 (nombre de la carpeta de cada curso académico y subcarpeta del campus) y RF21 (espacios en los nombres). Probado por el usuario el 2026-11-10 con su propia estructura de carpetas (carpeta de curso renombrada, subcarpeta `Campus`, guion bajo): funciona.
 - El registro pasa al esquema 4 (nombres originales); se migra solo al abrirlo.
-- Publicada el 2026-11-10: `Aulari-v0.5.0-windows.zip` (18 MB, `d34191b5…4243c65fe`) y `Aulari-v0.5.0-macos-arm64.dmg` (19 MB, `6beb38c9…6094e89e`), cada uno con su `.sha256` y su atestación de procedencia, comprobadas en la API de GitHub.
+
+### Caronte (caronte.uab.cat, verificado el 2026-12-02)
+
+- Configuración pública: `wwwroot` `https://caronte.uab.cat` (sin año en la ruta), servicios web y servicio móvil activados, `typeoflogin` 1, sin mantenimiento.
+- `launch.php` responde `pluginnotenabledorconfigured` (Moodle 3.11, según el enlace de ayuda), también nada más iniciar sesión en el navegador. Por eso se añade el inicio de sesión con contraseña (D1) y la carpeta con el nombre del host (D6).
+- Pendiente de comprobar por el usuario: inicio de sesión con contraseña, lista de asignaturas, sincronización y que todas las funciones de `ALLOWED_FUNCTIONS` funcionan en Caronte.
 
 ## 11. Legal y distribución
 

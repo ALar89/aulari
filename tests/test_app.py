@@ -13,6 +13,7 @@ from keyring.backend import KeyringBackend
 
 from aulari import auth
 from aulari.app import AppError, CampusApp
+from aulari.moodle_client import MoodleError
 from aulari.sync import NotOwnerError, take_over_ownership
 
 SITE = "https://moodle.example.test/2026-27"
@@ -56,9 +57,13 @@ class FakeClient:
     timemodified = 1790000000
     content = b"hello"
     discussions = []  # announcements in the news forum of course 1072
+    siteurl = SITE
+    typeoflogin = 2
+    failing_site = ""  # calls to this site raise MoodleError
 
     def __init__(self, site_url: str, token: str) -> None:
-        """Remember the token used."""
+        """Remember the site and token used."""
+        self.site_url = site_url
         self.token = token
 
     def __enter__(self) -> FakeClient:
@@ -70,10 +75,12 @@ class FakeClient:
 
     def call(self, function: str, params: dict | None = None) -> dict | list:
         """Return canned answers."""
+        if self.site_url == FakeClient.failing_site:
+            raise MoodleError("accessexception", "denied")
         # Module ids are unique within a site in Moodle: derive them from the course.
         course_id = int((params or {}).get("courseid", 0))
         answers = {
-            "core_webservice_get_site_info": {"userid": 42, "siteurl": SITE},
+            "core_webservice_get_site_info": {"userid": 42, "siteurl": FakeClient.siteurl},
             "core_enrol_get_users_courses": FakeClient.enrolled,
             "core_course_get_contents": [
                 {
@@ -138,15 +145,25 @@ class FakeClient:
         }
         return answers[function]
 
+    def public_config(self) -> dict:
+        """Return the public config with the current login type."""
+        return {"typeoflogin": FakeClient.typeoflogin}
+
+    def request_token(self, username: str, password: str) -> str:
+        """Return the token for the only valid password."""
+        if password != "pw-secret":
+            raise MoodleError("invalidlogin", "Invalid login")
+        return TOKEN
+
     def download(self, url: str, destination: Path) -> tuple[int, str]:
         """Write five bytes."""
         destination.write_bytes(FakeClient.content)
         return len(FakeClient.content), hashlib.sha256(FakeClient.content).hexdigest()
 
 
-def redirect_for(passport: str) -> str:
+def redirect_for(passport: str, site: str = SITE) -> str:
     """Return the moodlemobile:// redirect launch.php would give for this passport."""
-    signature = hashlib.md5((SITE + passport).encode("utf-8")).hexdigest()
+    signature = hashlib.md5((site + passport).encode("utf-8")).hexdigest()
     payload = base64.b64encode(f"{signature}:::{TOKEN}".encode()).decode("ascii")
     return f"moodlemobile://token={payload}"
 
@@ -164,6 +181,9 @@ class AppTestCase(unittest.TestCase):
         FakeClient.filename = "guia.pdf"
         FakeClient.timemodified = 1790000000
         FakeClient.content = b"hello"
+        FakeClient.siteurl = SITE
+        FakeClient.typeoflogin = 2
+        FakeClient.failing_site = ""
         self.app = CampusApp(root / "app", client_factory=FakeClient)
         self.app.set_site_url(SITE)
         self.destination = root / "Campus"
@@ -174,9 +194,10 @@ class AppTestCase(unittest.TestCase):
         self.folder.cleanup()
 
     def log_in(self) -> None:
-        """Run the whole login flow."""
+        """Run the whole login flow on the active site."""
+        FakeClient.siteurl = self.app.settings.site_url
         _, passport = self.app.start_login()
-        self.app.finish_login(redirect_for(passport), passport)
+        self.app.finish_login(redirect_for(passport, FakeClient.siteurl), passport)
 
 
 class LoginTests(AppTestCase):
@@ -193,6 +214,19 @@ class LoginTests(AppTestCase):
         self.app.logout()
         self.assertFalse(self.app.is_logged_in())
         self.assertIsNone(auth.load_token(SITE, 42))
+
+    def test_password_login(self) -> None:
+        """typeoflogin 1 asks for a password; a wrong one stores nothing."""
+        self.assertFalse(self.app.needs_password_login())
+        FakeClient.typeoflogin = 1
+        self.assertTrue(self.app.needs_password_login())
+        with self.assertRaises(MoodleError):
+            self.app.finish_password_login("user", "wrong")
+        self.assertFalse(self.app.is_logged_in())
+        self.assertEqual(self.app.finish_password_login("user", "pw-secret"), 42)
+        self.assertTrue(self.app.is_logged_in())
+        saved = [path.read_text(encoding="utf-8") for path in self.app.app_dir.glob("*.json")]
+        self.assertNotIn("pw-secret", "".join(saved))
 
     def test_changing_site_forgets_user_and_courses(self) -> None:
         """A new site URL needs a new login and a new selection."""
@@ -664,10 +698,9 @@ class SitesTests(AppTestCase):
         self.assertEqual(reopened.settings.selected_courses, [5])
 
     def test_errors(self) -> None:
-        """Duplicates, unknown sites and URLs without a year are refused."""
+        """Duplicates and unknown sites are refused."""
         cases = [
             (self.app.add_site, SITE + "/", "error_site_exists"),
-            (self.app.add_site, "https://moodle.example.test", "error_no_year"),
             (self.app.switch_site, "https://other.test/2020-21", "error_site_unknown"),
         ]
         for action, url, key in cases:
@@ -693,6 +726,62 @@ class SitesTests(AppTestCase):
         self.app.set_site_url(SITE)
         self.assertEqual(self.app.sites(), [old, SITE])
         self.assertEqual(self.app.settings.user_id, 42)
+
+
+class NoYearSiteTests(AppTestCase):
+    """A site without an academic year in its URL ('https://caronte.uab.cat')."""
+
+    def test_add_login_and_sync(self) -> None:
+        """The host names the folder, the registry and Novedades.txt; a resync adds nothing."""
+        no_year = "https://moodle.example.test"
+        self.app.add_site(no_year + "/")
+        self.assertEqual(self.app.suggested_site_url(), no_year)
+        self.log_in()
+        self.app.list_courses()
+        self.app.set_selection([1072])
+        self.app.set_destination(self.destination)
+        result = self.app.run_sync(self.app.list_courses())
+        folder = self.destination / "moodle.example.test"
+        self.assertEqual(self.app.year_folder(), "moodle.example.test")
+        self.assertTrue((folder / "SO" / "00 - General" / "guia.pdf").exists())
+        self.assertEqual(result.news_path, folder / "Novedades.txt")
+        self.assertEqual(
+            (result.calendar_error, result.calendar_path), ("", folder / "calendari.ics")
+        )
+        self.assertEqual(self.app.course_aliases(), {1072: "SO"})
+        self.assertEqual(self.app.run_sync(self.app.list_courses()).summary.new, 0)
+        self.assertEqual(self.app.rename_year_folder("Caronte"), "Caronte")
+        self.assertEqual(self.app.rename_year_folder(""), "moodle.example.test")
+        self.assertTrue((folder / "SO").is_dir())
+
+
+class BySiteTests(AppTestCase):
+    """by_site(): what each site gives, in one list."""
+
+    def test_rows_skipped_and_errors(self) -> None:
+        """Each site gives rows, a skip reason or an error; the active site is restored."""
+        self.log_in()
+        self.app.list_courses()
+        self.app.set_selection([1072])
+        no_session = "https://moodle.example.test/2025-26"
+        failing = "https://moodle.example.test"
+        self.app.add_site(no_session)
+        self.app.add_site(failing)
+        self.log_in()
+        self.app.switch_site(SITE)
+        FakeClient.failing_site = failing
+        items = self.app.by_site(self.app.sites(), self.app.submissions)
+        results = {item.site_url: item for item in items}
+        self.assertEqual(self.app.settings.site_url, SITE)
+        self.assertEqual([row.name for row in results[SITE].rows], ["P1"])
+        self.assertEqual(results[no_session].skipped_key, "site_skipped_no_session")
+        self.assertIsInstance(results[failing].error, MoodleError)
+        grades, submissions = self.app.grades_and_submissions([SITE])
+        self.assertEqual([grade.grade for grade in grades[0].rows][:1], ["7,25"])
+        self.assertEqual(len(submissions[0].rows), 1)
+        self.app.switch_site(no_session)
+        self.assertEqual(self.app.site_grade_items(SITE, 1072)[0].name, "P1")
+        self.assertEqual(self.app.settings.site_url, no_session)
 
 
 class SyncAllTests(AppTestCase):

@@ -14,6 +14,8 @@ from aulari.scheduler import SchedulerError
 from aulari.sync import NotOwnerError, SyncLockedError
 from aulari.texts import text
 
+INVALID_LOGIN_CODE = "invalidlogin"  # login/token.php: wrong username or password
+
 
 def error_message(error: Exception) -> str:
     """Return the text to show for an error raised by a CampusApp action."""
@@ -27,6 +29,8 @@ def error_message(error: Exception) -> str:
         result = text("error_locked_short")
     elif isinstance(error, requests.RequestException):
         result = text("error_network", error=type(error).__name__)
+    elif isinstance(error, MoodleError) and error.errorcode == INVALID_LOGIN_CODE:
+        result = text("login_password_wrong")
     elif isinstance(error, MoodleError):
         result = text("error_moodle", error=str(error))
     elif isinstance(error, SchedulerError):

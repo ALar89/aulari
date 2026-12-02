@@ -8,6 +8,10 @@ Flow verified on e-aules in phase 1 (docs/design.md sections 4 and 10):
    and returns only the token (the private token is discarded).
 4. login() validates the token with site_info and stores it in the keyring.
 
+Sites whose public config says typeoflogin 1 (verified on caronte.uab.cat,
+design.md section 10) refuse launch.php: password_login() uses
+login/token.php instead. The password is never stored or logged.
+
 The token is never logged, printed or written to disk.
 """
 
@@ -29,6 +33,7 @@ TOKEN_MARKER = "token="
 TOKEN_SEPARATOR = ":::"
 MIN_TOKEN_PARTS = 2
 PASSPORT_BYTES = 16
+LOGIN_VIA_APP = 1  # public config 'typeoflogin': username and password in the app
 _TOKEN_FORMAT = re.compile(r"[A-Za-z0-9]{16,128}")
 _BASE64_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")
 
@@ -180,6 +185,42 @@ def login(
     """
     clean_site = site_url.rstrip("/")
     token = parse_launch_redirect(pasted_url, clean_site, passport)
+    result = _validate_and_store(clean_site, token, client_factory)
+    return result
+
+
+def password_login(
+    site_url: str,
+    username: str,
+    password: str,
+    client_factory: Callable[[str, str], MoodleClient] = MoodleClient,
+) -> int:
+    """Get a token with login/token.php, validate and store it; return the user id.
+
+    Only for sites whose public config says typeoflogin 1 (LOGIN_VIA_APP, D1).
+    The password is not stored or logged; only the token is kept.
+
+    Raises: ValueError if the site is not HTTPS, the token has an unexpected
+    format or belongs to another site; MoodleError ('invalidlogin' for a wrong
+    password) or requests.RequestException; keyring.errors.KeyringError.
+    """
+    clean_site = site_url.rstrip("/")
+    with client_factory(clean_site, "") as client:
+        token = client.request_token(username, password)
+    if not _TOKEN_FORMAT.fullmatch(token):
+        raise ValueError("The token has an unexpected format")
+    result = _validate_and_store(clean_site, token, client_factory)
+    return result
+
+
+def _validate_and_store(
+    clean_site: str, token: str, client_factory: Callable[[str, str], MoodleClient]
+) -> int:
+    """Check the token with site_info, store it and return the user id.
+
+    Raises: ValueError if the token belongs to another site; InvalidTokenError,
+    MoodleError or requests.RequestException; keyring.errors.KeyringError.
+    """
     with client_factory(clean_site, token) as client:
         site_info = client.call("core_webservice_get_site_info")
     if str(site_info.get("siteurl", "")).rstrip("/") != clean_site:

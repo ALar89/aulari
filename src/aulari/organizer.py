@@ -230,6 +230,18 @@ def academic_year_from_site(site_url: str) -> str | None:
     return result
 
 
+def site_label(site_url: str) -> str:
+    """Return the academic year of a site ('2026-27'), or its host if the URL has none.
+
+    The host ('caronte.uab.cat') never changes, so a site without a year keeps
+    one folder instead of a new one each academic year (D6).
+    """
+    result = academic_year_from_site(site_url)
+    if result is None:
+        result = urlparse(site_url).hostname or site_url
+    return result
+
+
 def academic_year_from_startdate(startdate: int) -> str:
     """Return the academic year of a course start date (cutoff 1 September, UTC).
 

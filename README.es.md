@@ -12,8 +12,8 @@ Aulari es una aplicación de escritorio para estudiantes. Descarga los archivos 
 
 ## Funciones
 
-- **Inicio de sesión con el sistema de acceso de tu universidad** (por ejemplo, CAS): inicias sesión en tu propio navegador y, en Windows, la aplicación recibe la sesión sola (en macOS, de momento, copias una dirección a mano; ver más abajo). Nunca se escribe ninguna contraseña en la aplicación.
-- **Carpetas ordenadas**: `<destino>/<curso académico>/<asignatura>/<NN - sección>/`, con alias cortos de asignatura (`Camps i Ones Electromagnètiques` → `CiOE`) que puedes cambiar.
+- **Inicio de sesión con el sistema de acceso de tu universidad** (por ejemplo, CAS): inicias sesión en tu propio navegador y, en Windows, la aplicación recibe la sesión sola (en macOS, de momento, copias una dirección a mano; ver más abajo). Nunca se escribe ninguna contraseña en la aplicación, salvo en los campus que solo permiten iniciar sesión desde la aplicación (como Caronte, `caronte.uab.cat`): allí Aulari pide tu usuario y contraseña, los envía solo a ese campus por HTTPS para obtener la sesión y nunca guarda la contraseña.
+- **Carpetas ordenadas**: `<destino>/<curso académico>/<asignatura>/<NN - sección>/` (si la dirección del campus no tiene curso, como Caronte, la carpeta se llama como el campus: `caronte.uab.cat`), con alias cortos de asignatura (`Camps i Ones Electromagnètiques` → `CiOE`) que puedes cambiar.
 - **Se adapta a las carpetas que ya tienes**: cambia el nombre de la carpeta de cada curso académico (`2026-27` → `2n Curs`) y, si quieres, guarda el material del campus en una subcarpeta de cada asignatura (`BD/Campus/`), al lado de tus apuntes. Puedes cambiar las dos cosas cuando quieras; Aulari solo mueve lo que descargó.
 - **Nombres con o sin espacios**: tal como vienen (`01 - Tema 1/Tema 5.pdf`) o con `_` o `-` en su lugar (`01_Tema_1/Tema_5.pdf`). Cambiarlo después renombra lo ya descargado, y volver atrás recupera los nombres originales.
 - **Nunca se sobrescribe nada**: cuando un profesor sube una versión nueva, se guarda al lado de la antigua como `Nombre (AAAA-MM-DD).ext`. Los archivos eliminados del campus se quedan en tu disco.
@@ -83,8 +83,9 @@ python -m aulari
 
 1. **Inicia sesión**: pulsa *Abrir navegador*, entra en tu campus como siempre y acepta cuando el navegador pregunte si quieres abrir la aplicación. La ventana continúa sola.
    En macOS el inicio de sesión automático aún no está disponible. En Google Chrome u otro navegador basado en Chromium, abre una pestaña nueva con las herramientas de desarrollo grabando (*Red* → *Conservar registro*), pulsa **Copiar dirección de inicio** en Aulari y pégala en esa pestaña. Después de iniciar sesión, copia la cabecera `Location` de la petición `launch.php` (estado 302, empieza por `moodlemobile://`) y pégala en la aplicación. La pantalla de inicio de sesión muestra estos pasos. También funciona si tu sesión del campus sigue abierta en el navegador, que redirige al instante y deja la pestaña en blanco.
-2. **Elige tus asignaturas** con las casillas y una **carpeta de destino**.
+2. En la pestaña **Sincronización**, **elige tus asignaturas** con las casillas y una **carpeta de destino**.
 3. Pulsa **Sincronizar**. El resumen muestra lo nuevo; el calendario se exporta a `<destino>/<curso académico>/calendari.ics`.
+4. La pestaña **Próximas entregas** (la primera al abrir) muestra las fechas de tareas y otros eventos que vienen, y tiene los botones de novedades, avisos y **Calificaciones**. Calificaciones abre una ventana con la nota de cada asignatura y, debajo, tus entregas con su estado y nota. Si tienes varios cursos o campus, **Todos** (en el selector «Curso») los junta; puedes elegir uno solo.
 
 La interfaz está en catalán, castellano e inglés (selector en la parte inferior de la ventana; por defecto sigue el idioma de Windows).
 
