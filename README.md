@@ -12,7 +12,7 @@ Aulari is a desktop app for students. It downloads the files of your courses fro
 
 ## Features
 
-- **Login with your university's single sign-on** (for example CAS): you log in in your own browser and, on Windows, the app receives the session by itself (on macOS you copy one address by hand for now, see below). No password is typed into the app, except on campuses that allow no browser login at all (such as Caronte): there the app asks for your username and password, sends them only to that campus over HTTPS and never stores them.
+- **Login with your university's single sign-on** (for example CAS): you log in in your own browser and, on Windows and Linux, the app receives the session by itself (on macOS you copy one address by hand for now, see below). No password is typed into the app, except on campuses that allow no browser login at all (such as Caronte): there the app asks for your username and password, sends them only to that campus over HTTPS and never stores them.
 - **Tidy folders**: `<destination>/<academic year>/<course>/<NN - section>/`, with short course aliases (`Camps i Ones Electromagnètiques` → `CiOE`) that you can rename.
 - **Fits the folders you already have**: rename each academic year folder (`2026-27` → `2n Curs`) and, if you like, keep the campus material in a subfolder of each course (`BD/Campus/`) next to your own notes. You can change both at any time; Aulari moves only what it downloaded.
 - **Names with or without spaces**: keep them as they come (`01 - Tema 1/Tema 5.pdf`) or use `_` or `-` instead (`01_Tema_1/Tema_5.pdf`). Changing it later renames what was already downloaded, and changing back restores the original names.
@@ -25,7 +25,7 @@ Aulari is a desktop app for students. It downloads the files of your courses fro
 
 ## Requirements
 
-- Windows 10 or 11, or macOS on a Mac with Apple Silicon (M1 or later).
+- Windows 10 or 11, macOS on a Mac with Apple Silicon (M1 or later), or Linux on a 64-bit PC (x86_64).
 - A Moodle site with the mobile app service enabled (most universities have it, because the official Moodle app needs it).
 - To run from source: Python 3.14 (on macOS, the python.org installer, which includes Tk).
 
@@ -55,6 +55,26 @@ The app is **not signed or notarized by Apple** (that needs a paid Apple develop
 
 Optionally, check the download first: the release includes its SHA-256 (`shasum -a 256 -c Aulari-<version>-macos-arm64.dmg.sha256`) and a build provenance attestation (`gh attestation verify Aulari-<version>-macos-arm64.dmg --repo ALar89/aulari`).
 
+### Linux
+
+Download `Aulari-<version>-linux-x86_64.tar.gz` from the [releases](https://github.com/ALar89/aulari/releases), extract it anywhere and run `Aulari` inside the folder:
+
+```bash
+mkdir -p ~/Applications
+tar -xzf Aulari-<version>-linux-x86_64.tar.gz -C ~/Applications
+~/Applications/Aulari/Aulari
+```
+
+It needs a 64-bit PC (x86_64) with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later) and:
+
+- a keyring with the Secret Service interface, where the session is stored: GNOME Keyring (GNOME, Cinnamon, Xfce...) or KWallet 5.97 or later (KDE Plasma). Without one, Aulari cannot keep you logged in;
+- `xdg-mime` (package `xdg-utils`) for the automatic login;
+- systemd for the automatic sync.
+
+Optionally, check the download first: the release includes its SHA-256 (`sha256sum -c Aulari-<version>-linux-x86_64.tar.gz.sha256`) and a build provenance attestation (`gh attestation verify Aulari-<version>-linux-x86_64.tar.gz --repo ALar89/aulari`).
+
+**Updating:** extract the new version over the old folder. Your settings and session are kept, because they are stored outside it.
+
 ### From source
 
 Windows, in PowerShell:
@@ -81,6 +101,18 @@ pip install --no-deps -e .
 python -m aulari
 ```
 
+Linux, with Python 3.14 and Tk (`requirements-linux.txt` adds the Secret Service packages that `keyring` needs on Linux):
+
+```bash
+git clone https://github.com/ALar89/aulari.git
+cd aulari
+python3.14 -m venv .venv
+source .venv/bin/activate
+pip install --require-hashes -r requirements-linux.txt
+pip install --no-deps -e .
+python -m aulari
+```
+
 ## How to use it
 
 1. **Log in**: press *Abrir navegador*, log in to your campus as usual and accept when the browser asks to open the app. The window continues by itself.
@@ -94,11 +126,13 @@ The interface is available in Catalan, Spanish and English (selector at the bott
 
 | What | Where |
 |---|---|
-| Session token | Windows Credential Manager or macOS Keychain (through `keyring`), never in a file |
-| Settings, registry of downloads, logs | Windows: `%LOCALAPPDATA%\aulari\`. macOS: `~/Library/Application Support/aulari/` |
+| Session token | Windows Credential Manager, macOS Keychain or the Secret Service keyring on Linux (through `keyring`), never in a file |
+| Settings, registry of downloads, logs | Windows: `%LOCALAPPDATA%\aulari\`. macOS: `~/Library/Application Support/aulari/`. Linux: `~/.local/share/aulari/` |
 | Downloaded material | The destination folder you choose |
 
-On Windows, during login the app registers itself, **only for your Windows user**, as the handler of `moodlemobile://` links, and removes that registration as soon as the login ends.
+On Windows and Linux, during login the app registers itself, **only for your user**, as the handler of `moodlemobile://` links, and removes that registration as soon as the login ends (on Linux, with a hidden menu entry `~/.local/share/applications/aulari-login.desktop`).
+
+On Linux, automatic sync uses a systemd user timer: `~/.config/systemd/user/aulari-sync.timer` and `aulari-sync.service`, removed when you turn it off.
 
 ## Security and privacy
 
@@ -107,7 +141,7 @@ On Windows, during login the app registers itself, **only for your Windows user*
 - No telemetry: nothing is sent anywhere except to your Moodle site. The only exception is the new version notice: once a day, when the window opens, Aulari asks GitHub (`api.github.com`) for the latest version number, sending nothing about you, your campus or your session. You can turn it off.
 - The app never opens or runs the files it downloads.
 - Honest identification: requests carry the `Aulari/<version>` User-Agent; the app does not pretend to be the official Moodle app.
-- Limits you should know: the system credential store (Windows Credential Manager, macOS Keychain) protects the token from plain-text copies and backups, but not from malware running as your own user. On some sites (e-aules included) students cannot revoke the token from their profile; it expires by itself after a while.
+- Limits you should know: the system credential store (Windows Credential Manager, macOS Keychain, Secret Service keyring on Linux) protects the token from plain-text copies and backups, but not from malware running as your own user. On some sites (e-aules included) students cannot revoke the token from their profile; it expires by itself after a while.
 
 ## Personal use only
 
@@ -115,7 +149,8 @@ The material of your courses belongs to its authors and is for enrolled students
 
 ## Limitations
 
-- Windows and macOS (Apple Silicon) only; Linux is planned.
+- Windows, macOS (Apple Silicon) and Linux (x86_64) only.
+- On Linux there is no installer or menu entry (you run the program from its folder), downloaded files are not marked as coming from the internet and external links are saved as Windows `.url` shortcuts. The notice after an automatic sync needs the desktop to share its display with systemd, as GNOME and KDE Plasma do.
 - On macOS, automatic login and automatic sync are not available yet, the app is not notarized, downloaded files are not marked as coming from the internet, and external links are saved as Windows `.url` shortcuts. After an update, macOS may ask again whether Aulari can use the Keychain.
 - The HTML text of pages and videos from external platforms are not downloaded.
 - One computer per destination folder (another computer can take over the folder).
@@ -129,7 +164,7 @@ ruff format
 ruff check
 ```
 
-On macOS the same commands work in Terminal (`source .venv/bin/activate` instead of `Activate.ps1`). To build the app and the disk image there:
+On macOS the same commands work in Terminal (`source .venv/bin/activate` instead of `Activate.ps1`); on Linux too, with `requirements-dev-linux.txt`. To build the app and the disk image on macOS:
 
 ```bash
 pyinstaller --clean --noconfirm aulari.spec

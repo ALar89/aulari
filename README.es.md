@@ -12,7 +12,7 @@ Aulari es una aplicación de escritorio para estudiantes. Descarga los archivos 
 
 ## Funciones
 
-- **Inicio de sesión con el sistema de acceso de tu universidad** (por ejemplo, CAS): inicias sesión en tu propio navegador y, en Windows, la aplicación recibe la sesión sola (en macOS, de momento, copias una dirección a mano; ver más abajo). No se escribe ninguna contraseña en la aplicación, salvo en los campus que no permiten iniciar sesión con el navegador (como Caronte): allí la aplicación pide tu usuario y contraseña, los envía solo a ese campus por HTTPS y nunca los guarda.
+- **Inicio de sesión con el sistema de acceso de tu universidad** (por ejemplo, CAS): inicias sesión en tu propio navegador y, en Windows y Linux, la aplicación recibe la sesión sola (en macOS, de momento, copias una dirección a mano; ver más abajo). No se escribe ninguna contraseña en la aplicación, salvo en los campus que no permiten iniciar sesión con el navegador (como Caronte): allí la aplicación pide tu usuario y contraseña, los envía solo a ese campus por HTTPS y nunca los guarda.
 - **Carpetas ordenadas**: `<destino>/<curso académico>/<asignatura>/<NN - sección>/`, con alias cortos de asignatura (`Camps i Ones Electromagnètiques` → `CiOE`) que puedes cambiar.
 - **Se adapta a las carpetas que ya tienes**: cambia el nombre de la carpeta de cada curso académico (`2026-27` → `2n Curs`) y, si quieres, guarda el material del campus en una subcarpeta de cada asignatura (`BD/Campus/`), al lado de tus apuntes. Puedes cambiar las dos cosas cuando quieras; Aulari solo mueve lo que descargó.
 - **Nombres con o sin espacios**: tal como vienen (`01 - Tema 1/Tema 5.pdf`) o con `_` o `-` en su lugar (`01_Tema_1/Tema_5.pdf`). Cambiarlo después renombra lo ya descargado, y volver atrás recupera los nombres originales.
@@ -25,7 +25,7 @@ Aulari es una aplicación de escritorio para estudiantes. Descarga los archivos 
 
 ## Requisitos
 
-- Windows 10 u 11, o macOS en un Mac con Apple Silicon (M1 o posterior).
+- Windows 10 u 11, macOS en un Mac con Apple Silicon (M1 o posterior), o Linux en un PC de 64 bits (x86_64).
 - Un sitio Moodle con el servicio de la app móvil activado (la mayoría de universidades lo tienen, porque la app oficial de Moodle lo necesita).
 - Para ejecutarla desde el código fuente: Python 3.14 (en macOS, el instalador de python.org, que incluye Tk).
 
@@ -55,6 +55,26 @@ La aplicación **no está firmada ni notarizada por Apple** (hace falta una cuen
 
 Si quieres, comprueba antes la descarga: la versión incluye su SHA-256 (`shasum -a 256 -c Aulari-<versión>-macos-arm64.dmg.sha256`) y una atestación de procedencia (`gh attestation verify Aulari-<versión>-macos-arm64.dmg --repo ALar89/aulari`).
 
+### Linux
+
+Descarga `Aulari-<versión>-linux-x86_64.tar.gz` de las [versiones](https://github.com/ALar89/aulari/releases), descomprímelo donde quieras y ejecuta `Aulari` dentro de la carpeta:
+
+```bash
+mkdir -p ~/Applications
+tar -xzf Aulari-<versión>-linux-x86_64.tar.gz -C ~/Applications
+~/Applications/Aulari/Aulari
+```
+
+Necesita un PC de 64 bits (x86_64) con glibc 2.39 o posterior (Ubuntu 24.04, Debian 13, Fedora 40 o posteriores) y:
+
+- un llavero con la interfaz Secret Service, donde se guarda la sesión: GNOME Keyring (GNOME, Cinnamon, Xfce...) o KWallet 5.97 o posterior (KDE Plasma). Sin él, Aulari no puede mantener la sesión iniciada;
+- `xdg-mime` (paquete `xdg-utils`) para el inicio de sesión automático;
+- systemd para la sincronización automática.
+
+Si quieres, comprueba antes la descarga: la versión incluye su SHA-256 (`sha256sum -c Aulari-<versión>-linux-x86_64.tar.gz.sha256`) y una atestación de procedencia (`gh attestation verify Aulari-<versión>-linux-x86_64.tar.gz --repo ALar89/aulari`).
+
+**Actualizar:** descomprime la versión nueva encima de la carpeta anterior. La configuración y la sesión se conservan, porque se guardan fuera de ella.
+
 ### Desde el código fuente
 
 Windows, en PowerShell:
@@ -81,6 +101,18 @@ pip install --no-deps -e .
 python -m aulari
 ```
 
+Linux, con Python 3.14 y Tk (`requirements-linux.txt` añade los paquetes de Secret Service que `keyring` necesita en Linux):
+
+```bash
+git clone https://github.com/ALar89/aulari.git
+cd aulari
+python3.14 -m venv .venv
+source .venv/bin/activate
+pip install --require-hashes -r requirements-linux.txt
+pip install --no-deps -e .
+python -m aulari
+```
+
 ## Cómo se usa
 
 1. **Inicia sesión**: pulsa *Abrir navegador*, entra en tu campus como siempre y acepta cuando el navegador pregunte si quieres abrir la aplicación. La ventana continúa sola.
@@ -94,11 +126,13 @@ La interfaz está en catalán, castellano e inglés (selector en la parte inferi
 
 | Qué | Dónde |
 |---|---|
-| Token de sesión | Administrador de credenciales de Windows o Llavero de macOS (mediante `keyring`), nunca en un archivo |
-| Configuración, registro de descargas, logs | Windows: `%LOCALAPPDATA%\aulari\`. macOS: `~/Library/Application Support/aulari/` |
+| Token de sesión | Administrador de credenciales de Windows, Llavero de macOS o el llavero Secret Service en Linux (mediante `keyring`), nunca en un archivo |
+| Configuración, registro de descargas, logs | Windows: `%LOCALAPPDATA%\aulari\`. macOS: `~/Library/Application Support/aulari/`. Linux: `~/.local/share/aulari/` |
 | Material descargado | La carpeta de destino que elijas |
 
-En Windows, durante el inicio de sesión, la aplicación se registra, **solo para tu usuario de Windows**, como programa para los enlaces `moodlemobile://`, y quita ese registro en cuanto termina.
+En Windows y Linux, durante el inicio de sesión, la aplicación se registra, **solo para tu usuario**, como programa para los enlaces `moodlemobile://`, y quita ese registro en cuanto termina (en Linux, con una entrada de menú oculta `~/.local/share/applications/aulari-login.desktop`).
+
+En Linux, la sincronización automática usa un temporizador de usuario de systemd: `~/.config/systemd/user/aulari-sync.timer` y `aulari-sync.service`, que se borran al desactivarla.
 
 ## Seguridad y privacidad
 
@@ -107,7 +141,7 @@ En Windows, durante el inicio de sesión, la aplicación se registra, **solo par
 - Sin telemetría: no se envía nada a ningún sitio salvo a tu Moodle. La única excepción es el aviso de versiones nuevas: una vez al día, al abrir la ventana, Aulari pregunta a GitHub (`api.github.com`) cuál es la última versión, sin enviar nada sobre ti, tu campus ni tu sesión. Se puede desactivar.
 - La aplicación nunca abre ni ejecuta los archivos que descarga.
 - Identificación honesta: las peticiones llevan el User-Agent `Aulari/<versión>`; la aplicación no se hace pasar por la app oficial de Moodle.
-- Límites que conviene conocer: el almacén de credenciales del sistema (Administrador de credenciales de Windows, Llavero de macOS) protege el token de copias en texto plano y de las copias de seguridad, pero no de un programa malicioso que se ejecute con tu propio usuario. En algunos sitios (e-aules incluido) los estudiantes no pueden revocar el token desde su perfil; caduca solo al cabo de un tiempo.
+- Límites que conviene conocer: el almacén de credenciales del sistema (Administrador de credenciales de Windows, Llavero de macOS, llavero Secret Service en Linux) protege el token de copias en texto plano y de las copias de seguridad, pero no de un programa malicioso que se ejecute con tu propio usuario. En algunos sitios (e-aules incluido) los estudiantes no pueden revocar el token desde su perfil; caduca solo al cabo de un tiempo.
 
 ## Solo para uso personal
 
@@ -115,7 +149,8 @@ El material de las asignaturas pertenece a sus autores y es para los estudiantes
 
 ## Limitaciones
 
-- De momento, solo Windows y macOS (Apple Silicon); Linux está previsto.
+- Solo Windows, macOS (Apple Silicon) y Linux (x86_64).
+- En Linux no hay instalador ni entrada en el menú (el programa se ejecuta desde su carpeta), los archivos descargados no se marcan como procedentes de internet y los enlaces externos se guardan como accesos directos `.url` de Windows. El aviso después de una sincronización automática necesita que el escritorio comparta su pantalla con systemd, como hacen GNOME y KDE Plasma.
 - En macOS aún no hay inicio de sesión ni sincronización automáticos, la aplicación no está notarizada, los archivos descargados no se marcan como procedentes de internet y los enlaces externos se guardan como accesos directos `.url` de Windows. Después de una actualización, macOS puede volver a preguntar si Aulari puede usar el Llavero.
 - No se descargan el texto HTML de las páginas ni los vídeos de plataformas externas.
 - Un solo equipo por carpeta de destino (otro equipo puede tomar el relevo).
@@ -129,7 +164,7 @@ ruff format
 ruff check
 ```
 
-En macOS los mismos comandos funcionan en Terminal (`source .venv/bin/activate` en lugar de `Activate.ps1`). Para compilar allí la aplicación y la imagen de disco:
+En macOS los mismos comandos funcionan en Terminal (`source .venv/bin/activate` en lugar de `Activate.ps1`); en Linux también, con `requirements-dev-linux.txt`. Para compilar en macOS la aplicación y la imagen de disco:
 
 ```bash
 pyinstaller --clean --noconfirm aulari.spec
