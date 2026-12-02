@@ -399,11 +399,12 @@ class CampusApp:
         self.save()
 
     def refresh_auto_sync(self, runner: scheduler.Runner = scheduler.run_command) -> bool:
-        """Create the automatic sync task again if Aulari now runs from another place.
+        """Create the automatic sync task again if it is missing or runs another copy.
 
         Moving from the unzipped folder to the installed program (or the other
-        way round) would leave the task running the old copy. Only the packaged
-        Windows app does this, so a development run never repoints the task.
+        way round) would leave the task running the old copy, and uninstalling
+        deletes the task while the setting stays on. Only the packaged Windows
+        app does this, so a development run never touches the task.
         Returns True if the task was created again.
 
         Raises: SchedulerError if the Task Scheduler refuses; OSError when saving.
@@ -412,9 +413,11 @@ class CampusApp:
         program = scheduler.background_command()[0]
         packaged = getattr(sys, "frozen", False) and sys.platform == "win32"
         hours = self.settings.auto_sync_hours
-        if packaged and hours > 0 and program != self.settings.auto_sync_program:
-            self.set_auto_sync(hours, runner)
-            result = True
+        if packaged and hours > 0:
+            moved = program != self.settings.auto_sync_program
+            if moved or not scheduler.is_enabled(runner):
+                self.set_auto_sync(hours, runner)
+                result = True
         return result
 
     # --- new versions ----------------------------------------------------

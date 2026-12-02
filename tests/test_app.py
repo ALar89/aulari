@@ -807,20 +807,26 @@ class AutoSyncSettingTests(AppTestCase):
         self.assertEqual(calls, ["/Create", "/Query", "/Delete"])
 
     def test_task_follows_the_program(self) -> None:
-        """Run from another place (installed instead of unzipped), the task is created again."""
+        """A moved program or a missing task (after uninstalling) creates the task again."""
         calls = []
+        task = {"exists": False}
 
         def runner(arguments: list[str]) -> subprocess.CompletedProcess:
-            """Record the call and succeed."""
+            """Record the call; the task exists once created."""
             calls.append(arguments[1])
-            return subprocess.CompletedProcess(arguments, 0, "", "")
+            if arguments[1] == "/Create":
+                task["exists"] = True
+            code = 0 if arguments[1] != "/Query" or task["exists"] else 1
+            return subprocess.CompletedProcess(arguments, code, "", "")
 
         self.app.set_auto_sync(24, runner)
         self.app.settings.auto_sync_program = "C:/old/Aulari.exe"
         with mock.patch("sys.frozen", True, create=True), mock.patch("sys.platform", "win32"):
+            self.assertTrue(self.app.refresh_auto_sync(runner))  # moved
+            self.assertFalse(self.app.refresh_auto_sync(runner))  # up to date
+            task["exists"] = False  # the uninstaller deleted it
             self.assertTrue(self.app.refresh_auto_sync(runner))
-            self.assertFalse(self.app.refresh_auto_sync(runner))  # already up to date
-        self.assertEqual(calls, ["/Create", "/Create"])
+        self.assertEqual(calls, ["/Create", "/Create", "/Query", "/Query", "/Create"])
         self.app.settings.auto_sync_program = "C:/old/Aulari.exe"
         self.assertFalse(self.app.refresh_auto_sync(runner))  # development run: untouched
 
