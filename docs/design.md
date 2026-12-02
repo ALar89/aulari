@@ -297,6 +297,7 @@ Todas las funciones responden a un estudiante en e-aules:
 - Aviso de versión nueva al abrir la ventana (Windows y macOS), como mucho una vez al día, desactivable.
 - `ruff` 0.17.6 y `pip-tools` 7.7.0; los pasos de Windows del CI y de la publicación se ejecutan con bash.
 - Se publica como 0.7.1: los dos intentos de publicar la 0.7.0 (etiqueta `v0.7.0`, 2026-12-02) fallaron sin publicar nada al generar `THIRD_PARTY_LICENSES`, porque el Python 3.14.10 de GitHub no trae la licencia de Tk. Corregido guardando ese texto en `packaging/licenses/`. La etiqueta `v0.7.0` se deja en GitHub, sin versión.
+- Publicada el 2026-12-02: `Aulari-Setup-v0.7.1.exe` (16 MB, `ab09e444…22cc3b1e`), `Aulari-v0.7.1-windows.zip` (18 MB, `bafd62d2…c2f04`) y `Aulari-v0.7.1-macos-arm64.dmg` (19 MB, `5e300659…dce3d0b4`), cada uno con su `.sha256` y su atestación de procedencia, comprobadas en la API de GitHub.
 
 ### Caronte (caronte.uab.cat, verificado el 2026-12-02)
 
