@@ -40,10 +40,12 @@ jobs:
           ruff format --check
           ruff check
           python -m unittest discover -s tests -v
-      - name: Check THIRD_PARTY_LICENSES is up to date
-        run: |
-          python packaging/make_third_party_licenses.py
-          git diff --exit-code -- THIRD_PARTY_LICENSES
+      # Generated from the Python that builds the executable, so the bundled
+      # file always matches its Python and Tcl/Tk (their texts change between
+      # Python releases). Comparing with the committed copy failed for that
+      # reason; with PowerShell the script's own failure was hidden.
+      - name: Generate THIRD_PARTY_LICENSES for this build
+        run: python packaging/make_third_party_licenses.py
       - name: Build the executable
         run: pyinstaller --clean --noconfirm aulari.spec
       - name: Package and hash
