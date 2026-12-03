@@ -116,8 +116,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.ref_name }}" "${{ env.DMG }}" "${{ env.DMG }}.sha256"
 
-  # Linux (x86_64) folder in a .tar.gz, added to the release the Windows job
-  # created, like the macOS job. Built on Ubuntu 24.04: the executable needs
+  # Linux (x86_64): a Debian package (Ubuntu, Debian and derivatives) and the
+  # same folder in a .tar.gz for other distributions, added to the release
+  # the Windows job created, like the macOS job. Built on Ubuntu 24.04: the executable needs
   # glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 and later).
   build-linux:
     needs: build
@@ -127,10 +128,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - name: Install Tk and a virtual display
+      - name: Install Tk, a virtual display and the menu entry checker
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libtk8.6 xauth xvfb
+          sudo apt-get install -y --no-install-recommends libtk8.6 xauth xvfb desktop-file-utils
       - name: Install pinned dependencies (hashes required)
         run: |
           python -m pip install --require-hashes -r requirements-dev-linux.txt
@@ -162,10 +163,26 @@ jobs:
           tar -czf "$archive" -C dist Aulari
           sha256sum "$archive" > "$archive.sha256"
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+      # Installed on the runner to check it: program in place, valid menu entry.
+      - name: Build and check the Debian package
+        run: |
+          deb="Aulari-${{ github.ref_name }}-linux-amd64.deb"
+          packaging/make_deb.sh "${GITHUB_REF_NAME#v}" "$deb"
+          sudo apt-get install -y --no-install-recommends "./$deb"
+          test -x /opt/aulari/Aulari
+          test "$(readlink /usr/bin/aulari)" = /opt/aulari/Aulari
+          desktop-file-validate /usr/share/applications/aulari.desktop
+          sha256sum "$deb" > "$deb.sha256"
+          echo "DEB=$deb" >> "$GITHUB_ENV"
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: ${{ env.ARCHIVE }}
+          subject-path: |
+            ${{ env.DEB }}
+            ${{ env.ARCHIVE }}
       - name: Add to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.ref_name }}" "${{ env.ARCHIVE }}" "${{ env.ARCHIVE }}.sha256"
+        run: >-
+          gh release upload "${{ github.ref_name }}"
+          "${{ env.DEB }}" "${{ env.DEB }}.sha256"
+          "${{ env.ARCHIVE }}" "${{ env.ARCHIVE }}.sha256"

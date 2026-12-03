@@ -57,7 +57,15 @@ Si quieres, comprueba antes la descarga: la versión incluye su SHA-256 (`shasum
 
 ### Linux
 
-Descarga `Aulari-<versión>-linux-x86_64.tar.gz` de las [versiones](https://github.com/ALar89/aulari/releases), descomprímelo donde quieras y ejecuta `Aulari` dentro de la carpeta:
+**Ubuntu, Debian y derivadas:** descarga `Aulari-<versión>-linux-amd64.deb` de las [versiones](https://github.com/ALar89/aulari/releases) y ábrelo (lo instala el Centro de aplicaciones), o instálalo desde un terminal:
+
+```bash
+sudo apt install ./Aulari-<versión>-linux-amd64.deb
+```
+
+Instala Aulari en `/opt/aulari` con una entrada en el menú y la orden `aulari`. Para quitarlo, desactiva antes la sincronización automática en la aplicación (si no, su temporizador se queda) y ejecuta `sudo apt remove aulari`.
+
+**Otras distribuciones:** descarga `Aulari-<versión>-linux-x86_64.tar.gz`, el mismo programa en una carpeta, descomprímelo donde quieras y ejecuta `Aulari` dentro de la carpeta:
 
 ```bash
 mkdir -p ~/Applications
@@ -71,9 +79,9 @@ Necesita un PC de 64 bits (x86_64) con glibc 2.39 o posterior (Ubuntu 24.04, Deb
 - `xdg-mime` y `update-desktop-database` (paquetes `xdg-utils` y `desktop-file-utils`, instalados por defecto en la mayoría de escritorios) para el inicio de sesión automático;
 - systemd para la sincronización automática.
 
-Si quieres, comprueba antes la descarga: la versión incluye su SHA-256 (`sha256sum -c Aulari-<versión>-linux-x86_64.tar.gz.sha256`) y una atestación de procedencia (`gh attestation verify Aulari-<versión>-linux-x86_64.tar.gz --repo ALar89/aulari`).
+Si quieres, comprueba antes la descarga: la versión incluye el SHA-256 de cada archivo (`sha256sum -c Aulari-<versión>-linux-amd64.deb.sha256`) y una atestación de procedencia (`gh attestation verify Aulari-<versión>-linux-amd64.deb --repo ALar89/aulari`).
 
-**Actualizar:** descomprime la versión nueva encima de la carpeta anterior. La configuración y la sesión se conservan, porque se guardan fuera de ella.
+**Actualizar:** instala el `.deb` nuevo encima del anterior, o descomprime el `.tar.gz` nuevo encima de la carpeta anterior. La configuración y la sesión se conservan, porque se guardan en tu carpeta personal.
 
 ### Desde el código fuente
 
@@ -150,7 +158,7 @@ El material de las asignaturas pertenece a sus autores y es para los estudiantes
 ## Limitaciones
 
 - Solo Windows, macOS (Apple Silicon) y Linux (x86_64).
-- En Linux no hay instalador ni entrada en el menú (el programa se ejecuta desde su carpeta), los archivos descargados no se marcan como procedentes de internet y los enlaces externos se guardan como accesos directos `.url` de Windows. El aviso después de una sincronización automática necesita que el escritorio comparta su pantalla con systemd, como hacen GNOME y KDE Plasma.
+- En Linux, los archivos descargados no se marcan como procedentes de internet y los enlaces externos se guardan como accesos directos `.url` de Windows. El aviso después de una sincronización automática necesita que el escritorio comparta su pantalla con systemd, como hacen GNOME y KDE Plasma.
 - En macOS aún no hay inicio de sesión ni sincronización automáticos, la aplicación no está notarizada, los archivos descargados no se marcan como procedentes de internet y los enlaces externos se guardan como accesos directos `.url` de Windows. Después de una actualización, macOS puede volver a preguntar si Aulari puede usar el Llavero.
 - No se descargan el texto HTML de las páginas ni los vídeos de plataformas externas.
 - Un solo equipo por carpeta de destino (otro equipo puede tomar el relevo).

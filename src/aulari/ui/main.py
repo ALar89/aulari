@@ -37,6 +37,7 @@ LOG_FILE_NAME = "aulari.log"
 MIN_WIDTH = 620
 MIN_HEIGHT = 560
 UPDATE_POLL_MS = 500
+WINDOW_CLASS = "Aulari"
 
 
 def default_app_dir() -> Path:
@@ -225,7 +226,9 @@ def run() -> None:
     configure_logging(log_file=app_dir / LOG_DIR_NAME / LOG_FILE_NAME)
     log_thread_exceptions()
     set_language(detect_language())
-    root = tk.Tk()
+    # The class names the window for the desktop: on Linux it matches
+    # StartupWMClass of the menu entry, so the dock shows the Aulari icon.
+    root = tk.Tk(className=WINDOW_CLASS)
     set_window_icon(root)
     root.title(text("app_title"))
     root.minsize(MIN_WIDTH, MIN_HEIGHT)

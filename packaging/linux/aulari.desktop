@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Aulari
+Comment=Download and organize your Moodle course material
+Comment[ca]=Descarrega i ordena el material dels teus cursos de Moodle
+Comment[es]=Descarga y ordena el material de tus cursos de Moodle
+Exec=/opt/aulari/Aulari
+Icon=aulari
+Terminal=false
+Categories=Education;
+StartupWMClass=Aulari

@@ -57,7 +57,15 @@ Optionally, check the download first: the release includes its SHA-256 (`shasum 
 
 ### Linux
 
-Download `Aulari-<version>-linux-x86_64.tar.gz` from the [releases](https://github.com/ALar89/aulari/releases), extract it anywhere and run `Aulari` inside the folder:
+**Ubuntu, Debian and derivatives:** download `Aulari-<version>-linux-amd64.deb` from the [releases](https://github.com/ALar89/aulari/releases) and open it (the App Center installs it), or install it from a terminal:
+
+```bash
+sudo apt install ./Aulari-<version>-linux-amd64.deb
+```
+
+It installs Aulari in `/opt/aulari` with a menu entry and the `aulari` command. To remove it, turn off automatic sync in the app first (otherwise its timer stays behind) and run `sudo apt remove aulari`.
+
+**Other distributions:** download `Aulari-<version>-linux-x86_64.tar.gz`, the same program as a folder, extract it anywhere and run `Aulari` inside the folder:
 
 ```bash
 mkdir -p ~/Applications
@@ -71,9 +79,9 @@ It needs a 64-bit PC (x86_64) with glibc 2.39 or newer (Ubuntu 24.04, Debian 13,
 - `xdg-mime` and `update-desktop-database` (packages `xdg-utils` and `desktop-file-utils`, installed by default on most desktops) for the automatic login;
 - systemd for the automatic sync.
 
-Optionally, check the download first: the release includes its SHA-256 (`sha256sum -c Aulari-<version>-linux-x86_64.tar.gz.sha256`) and a build provenance attestation (`gh attestation verify Aulari-<version>-linux-x86_64.tar.gz --repo ALar89/aulari`).
+Optionally, check the download first: the release includes the SHA-256 of each file (`sha256sum -c Aulari-<version>-linux-amd64.deb.sha256`) and a build provenance attestation (`gh attestation verify Aulari-<version>-linux-amd64.deb --repo ALar89/aulari`).
 
-**Updating:** extract the new version over the old folder. Your settings and session are kept, because they are stored outside it.
+**Updating:** install the new `.deb` over the old one, or extract the new `.tar.gz` over the old folder. Your settings and session are kept, because they are stored in your home folder.
 
 ### From source
 
@@ -150,7 +158,7 @@ The material of your courses belongs to its authors and is for enrolled students
 ## Limitations
 
 - Windows, macOS (Apple Silicon) and Linux (x86_64) only.
-- On Linux there is no installer or menu entry (you run the program from its folder), downloaded files are not marked as coming from the internet and external links are saved as Windows `.url` shortcuts. The notice after an automatic sync needs the desktop to share its display with systemd, as GNOME and KDE Plasma do.
+- On Linux, downloaded files are not marked as coming from the internet and external links are saved as Windows `.url` shortcuts. The notice after an automatic sync needs the desktop to share its display with systemd, as GNOME and KDE Plasma do.
 - On macOS, automatic login and automatic sync are not available yet, the app is not notarized, downloaded files are not marked as coming from the internet, and external links are saved as Windows `.url` shortcuts. After an update, macOS may ask again whether Aulari can use the Keychain.
 - The HTML text of pages and videos from external platforms are not downloaded.
 - One computer per destination folder (another computer can take over the folder).
