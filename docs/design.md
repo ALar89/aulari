@@ -304,6 +304,7 @@ Todas las funciones responden a un estudiante en e-aules:
 
 - Primera versión para Linux (D11): `Aulari-v0.8.0-linux-x86_64.tar.gz`, compilado en Ubuntu 24.04, con su `.sha256` y su atestación. Inicio de sesión automático, llavero Secret Service y sincronización automática con systemd, probados por el usuario desde el código fuente (§10, Linux). El ejecutable empaquetado se compila por primera vez en esta publicación.
 - Textos de error del llavero y de la sincronización automática sin nombrar Windows.
+- Publicada el 2026-12-03: `Aulari-Setup-v0.8.0.exe` (16 MB, `e6464400…3a6e0597`), `Aulari-v0.8.0-windows.zip` (18 MB, `ca620551…72d56d32`), `Aulari-v0.8.0-macos-arm64.dmg` (19 MB, `c20d8e49…a206b3`) y `Aulari-v0.8.0-linux-x86_64.tar.gz` (40 MB, `e02484ac…23e414`), cada uno con su `.sha256` y su atestación de procedencia, comprobadas en la API de GitHub. Los seis trabajos (CI y publicación) en verde, incluida la comprobación de que el ejecutable de Linux lleva `secretstorage` y arranca. El `.tar.gz` pesa más porque incluye bibliotecas del sistema (Tk, X11...); pendiente: probar el ejecutable empaquetado en Ubuntu y revisar las licencias de esas bibliotecas.
 
 ### Caronte (caronte.uab.cat, verificado el 2026-12-02)
 
