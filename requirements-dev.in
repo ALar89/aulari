@@ -8,3 +8,8 @@ pyinstaller
 # PyInstaller needs it on macOS only; listed here so this Windows-compiled
 # lock also pins it (pure Python, never bundled in the executable).
 macholib
+# Qt interface (D12, approved 2026-12-03). Only in the dev locks while the Qt
+# window is being built (Phase 6.1-6.4): aulari.spec leaves it out, so the
+# published app does not ship it yet. Phase 6.5 moves it to requirements.in and
+# adds its licenses to THIRD_PARTY_LICENSES.
+PySide6
