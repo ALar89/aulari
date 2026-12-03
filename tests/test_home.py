@@ -7,7 +7,9 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from tkinter import ttk
+from unittest import mock
 
+from aulari import scheduler
 from aulari.app import CourseChoice, Deadline, SyncResult
 from aulari.config import Settings
 from aulari.sync import Progress, SyncSummary
@@ -186,6 +188,29 @@ class HomeFrameSmokeTests(unittest.TestCase):
         self.assertIn(text("summary_new", count=1), self.frame._status.get())
         self.assertIn("[SO] Entrega P1", self.frame._deadlines.get())
         self.assertEqual(str(self.frame._sync_button.cget("state")), "normal")
+
+    def turn_auto_sync_on(self, error: Exception) -> mock.Mock:
+        """Mark the auto-sync checkbox when enabling fails; return the mocked warning."""
+        self.app.set_auto_sync = mock.Mock(side_effect=error)
+        self.app.settings.auto_sync_hours = 0
+        with mock.patch("aulari.ui.home_frame.messagebox.showwarning") as warning:
+            self.frame._auto.set(True)
+            self.frame._auto_changed()
+        self.assertFalse(self.frame._auto.get())
+        return warning
+
+    def test_app_location_error_opens_a_dialog(self) -> None:
+        """macOS: 'move Aulari to Applications' is shown in a dialog and in the status line."""
+        warning = self.turn_auto_sync_on(scheduler.AppLocationError("temporary place"))
+        warning.assert_called_once()
+        self.assertEqual(warning.call_args.args[1], text("error_app_location"))
+        self.assertEqual(self.frame._status.get(), text("error_app_location"))
+
+    def test_other_scheduler_errors_stay_in_the_status_line(self) -> None:
+        """Any other scheduler error is only written in the status line, as before."""
+        warning = self.turn_auto_sync_on(scheduler.SchedulerError("refused"))
+        warning.assert_not_called()
+        self.assertEqual(self.frame._status.get(), text("error_scheduler"))
 
     def test_folder_buttons(self) -> None:
         """The year folder and subfolder buttons show the current names (RF20)."""

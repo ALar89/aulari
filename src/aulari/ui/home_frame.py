@@ -20,7 +20,7 @@ from aulari import organizer
 from aulari.app import AppError, CampusApp, CourseChoice, SyncResult
 from aulari.extras import Announcement, CourseGrade
 from aulari.moodle_client import InvalidTokenError
-from aulari.scheduler import ALLOWED_HOURS, SchedulerError
+from aulari.scheduler import ALLOWED_HOURS, AppLocationError, SchedulerError
 from aulari.sync import NotOwnerError, Progress
 from aulari.texts import text
 from aulari.ui.messages import error_message
@@ -499,6 +499,9 @@ class HomeFrame(ttk.Frame):
         except (SchedulerError, ValueError, OSError) as error:
             self._auto.set(self._app.settings.auto_sync_hours > 0)
             self._status.set(error_message(error))
+            if isinstance(error, AppLocationError):
+                # The user has to move the app (macOS): a status line is easy to miss.
+                messagebox.showwarning(text("app_title"), error_message(error), parent=self)
 
     # --- sync ----------------------------------------------------------
 
