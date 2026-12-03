@@ -28,6 +28,7 @@ LIGHT_COLORS = {
     "danger": "#B42318",
     "on_danger": "#FFFFFF",
     "logo": "#1F3A8A",
+    "logo_arrow": "#FFFFFF",
 }
 DARK_COLORS = {
     "accent": "#8AB4F8",
@@ -37,6 +38,7 @@ DARK_COLORS = {
     "danger": "#F97066",
     "on_danger": "#2B0A07",
     "logo": "#8AB4F8",
+    "logo_arrow": "#0B1A33",
 }
 # DwmSetWindowAttribute attribute for a dark title bar (Windows 10 20H1 and later).
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20

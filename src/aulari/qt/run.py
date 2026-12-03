@@ -33,8 +33,7 @@ def run_qt() -> None:
     set_language(detect_language())
     qt_app = QApplication(sys.argv)
     qt_app.setApplicationName(text("app_title"))
-    icon = app_icon()
-    qt_app.setWindowIcon(icon)
+    qt_app.setWindowIcon(app_icon())
     campus = None
     try:
         campus = CampusApp(app_dir)
@@ -44,6 +43,6 @@ def run_qt() -> None:
         set_language(campus.settings.language or detect_language())
         theme.follow_scheme_changes(qt_app)
         theme.apply_theme(qt_app, campus.settings.theme)
-        window = MainWindow(campus, icon)
+        window = MainWindow(campus)
         window.show()
         qt_app.exec()

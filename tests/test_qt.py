@@ -5,9 +5,11 @@ is not installed.
 """
 
 import os
+import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from aulari.config import Settings
@@ -17,7 +19,7 @@ from aulari.texts import text
 QT_AVAILABLE = True
 try:
     from PySide6.QtCore import Qt
-    from PySide6.QtGui import QIcon, QPalette
+    from PySide6.QtGui import QPalette
     from PySide6.QtWidgets import QApplication
 
     from aulari.qt import theme
@@ -31,12 +33,35 @@ MIN_CONTRAST = 4.5  # design.md section 15.1: text contrast of at least 4.5:1
 LINEAR_LIMIT = 0.04045  # sRGB channels up to this value are linear (WCAG 2)
 
 
+# The moodlemobile:// handler lives in the user's registry or desktop files:
+# the tests replace it so they never change the system.
+URL_HANDLER_PATCHES = [
+    mock.patch("aulari.qt.main_window.url_handler"),
+    mock.patch("aulari.qt.login.login_screen.url_handler"),
+]
+
+
 def setUpModule() -> None:
-    """Create the single QApplication of the tests, drawn off screen."""
+    """Create the single QApplication of the tests, drawn off screen; fake the URL handler."""
     if QT_AVAILABLE:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         if QApplication.instance() is None:
             QApplication([])
+        for patcher in URL_HANDLER_PATCHES:
+            patcher.start()
+
+
+def tearDownModule() -> None:
+    """Put the real URL handler module back."""
+    if QT_AVAILABLE:
+        for patcher in URL_HANDLER_PATCHES:
+            patcher.stop()
+
+
+def make_window(app: object) -> MainWindow:
+    """Return a main window (the URL handler is replaced in setUpModule)."""
+    result = MainWindow(app)
+    return result
 
 
 def process_events_until(condition: object) -> bool:
@@ -126,7 +151,7 @@ class TitleBarTests(unittest.TestCase):
 
     def setUp(self) -> None:
         """Show a window (off screen) and record the title bar calls instead of making them."""
-        self.window = MainWindow(FakeApp(), QIcon())
+        self.window = make_window(FakeApp())
         self.window.show()
         QApplication.processEvents()  # run title bar timers left by earlier tests
         self.calls = []
@@ -242,12 +267,18 @@ class WorkerTests(unittest.TestCase):
 
 
 class FakeApp:
-    """Stand-in for CampusApp with what the Phase 6.1 window uses."""
+    """Stand-in for CampusApp with what the main window uses; it has a session."""
 
-    def __init__(self) -> None:
+    def __init__(self, logged_in: bool = True) -> None:
         """Start with the default settings and no saved theme."""
         self.settings = Settings()
+        self.app_dir = Path(tempfile.gettempdir()) / "aulari-tests-not-used"
         self.saved_themes = []
+        self.logged_in = logged_in
+
+    def is_logged_in(self) -> bool:
+        """Return whether there is a stored session."""
+        return self.logged_in
 
     def set_theme(self, theme_value: str) -> None:
         """Remember the theme as CampusApp would."""
@@ -262,13 +293,24 @@ class MainWindowTests(unittest.TestCase):
     def setUp(self) -> None:
         """Create the window with a fake app."""
         self.app = FakeApp()
-        self.window = MainWindow(self.app, QIcon())
+        self.window = make_window(self.app)
 
     def tearDown(self) -> None:
         """Close the window and follow the system scheme again."""
         self.window.close()
         self.window.deleteLater()
         theme.apply_theme(QApplication.instance(), "")
+
+    def test_screen_follows_the_session(self) -> None:
+        """With a session the main area shows; without one, the login; logging in switches."""
+        self.assertIs(self.window.screens.currentWidget(), self.window.main_area)
+        window = make_window(FakeApp(logged_in=False))
+        self.assertIs(window.screens.currentWidget(), window.login)
+        self.assertTrue(window.statusBar().isHidden())
+        window.login.logged_in.emit()
+        self.assertIs(window.screens.currentWidget(), window.main_area)
+        self.assertFalse(window.statusBar().isHidden())
+        window.deleteLater()
 
     def test_sections_and_pages(self) -> None:
         """Six sections plus Settings, each with its page; the first one is shown."""

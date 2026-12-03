@@ -1,28 +1,37 @@
-"""Main window: sidebar with the sections, one page per section, status bar.
+"""Main window: the login screen, or the sidebar with one page per section.
 
-Layout from design.md section 15.2. The selected section is drawn by the
-system style (a list row), so it looks native on each system.
+Layout from design.md sections 15.2 and 15.4. The selected section is drawn
+by the system style (a list row), so it looks native on each system.
 """
 
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QFont, QIcon
+import logging
+
+import keyring.errors
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QCloseEvent, QFont
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QListWidget,
     QMainWindow,
+    QMessageBox,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from aulari.app import CampusApp
+from aulari.qt.login.login_screen import LoginScreen
+from aulari.qt.logo import LogoWidget
 from aulari.qt.pages.base import Page, PendingPage
 from aulari.qt.pages.settings_page import SettingsPage
+from aulari.qt.worker import Worker
 from aulari.texts import text
+from aulari.ui import url_handler
+from aulari.ui.messages import error_message
 
 SIDEBAR_WIDTH = 236
-LOGO_SIZE = 32
+LOGO_SIZE = 22
 SIDEBAR_MARGIN = 12
 MIN_WIDTH = 900
 MIN_HEIGHT = 600
@@ -40,16 +49,29 @@ SECTION_KEYS = [
 class MainWindow(QMainWindow):
     """The only window of the application; dialogs open on top of it."""
 
-    def __init__(self, app: CampusApp, icon: QIcon) -> None:
-        """Create the sidebar, the pages and the status bar; show the first page."""
+    def __init__(self, app: CampusApp) -> None:
+        """Create the login screen and the main area; show the one the session needs."""
         super().__init__()
         self._app = app
+        self.worker = Worker(self)
         self.setWindowTitle(text("app_title"))
         self.setMinimumSize(MIN_WIDTH, MIN_HEIGHT)
+        self.login = LoginScreen(app, self.worker)
+        self.login.logged_in.connect(self.show_main)
+        self.main_area = self._build_main_area()
+        self.screens = QStackedWidget()
+        self.screens.addWidget(self.login)
+        self.screens.addWidget(self.main_area)
+        self.setCentralWidget(self.screens)
+        self._remove_leftover_handler()
+        self.show_start()
+
+    def _build_main_area(self) -> QWidget:
+        """Return the sidebar with the pages and select the first section."""
         self.pages = QStackedWidget()
         for key in SECTION_KEYS:
             self._add_page(PendingPage(text(key)))
-        self.settings_page = SettingsPage(app)
+        self.settings_page = SettingsPage(self._app)
         self._add_page(self.settings_page)
 
         self.sections = self._section_list([text(key) for key in SECTION_KEYS])
@@ -57,15 +79,50 @@ class MainWindow(QMainWindow):
         self.sections.currentRowChanged.connect(self._section_selected)
         self.bottom.currentRowChanged.connect(self._bottom_selected)
 
-        central = QWidget()
-        layout = QHBoxLayout(central)
+        result = QWidget()
+        layout = QHBoxLayout(result)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addWidget(self._sidebar(icon))
+        layout.addWidget(self._sidebar())
         layout.addWidget(self.pages, stretch=1)
-        self.setCentralWidget(central)
-        self.statusBar()  # created now so pages can show messages in it
         self.sections.setCurrentRow(0)
+        return result
+
+    def _remove_leftover_handler(self) -> None:
+        """Remove a moodlemobile:// registration left by a closed or crashed login."""
+        try:
+            url_handler.unregister(self._app.app_dir)
+        except OSError:
+            # Not Windows or Linux, or the registry is not writable: nothing to clean.
+            logging.getLogger(__name__).debug("No URL handler cleanup possible")
+
+    def show_start(self) -> None:
+        """Show the main area when there is a stored session, otherwise the login."""
+        logged_in = False
+        try:
+            logged_in = self._app.is_logged_in()
+        except keyring.errors.KeyringError as error:
+            QMessageBox.critical(self, text("app_title"), error_message(error))
+        if logged_in:
+            self.show_main()
+        else:
+            self.show_login()
+
+    def show_login(self) -> None:
+        """Show the login screen at its first step; the status bar is hidden."""
+        self.login.show_step1()
+        self.screens.setCurrentWidget(self.login)
+        self.statusBar().setVisible(False)
+
+    def show_main(self) -> None:
+        """Show the sidebar and the pages, with the status bar."""
+        self.screens.setCurrentWidget(self.main_area)
+        self.statusBar().setVisible(True)
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt method name
+        """Stop waiting for the browser before closing (socket and URL handler)."""
+        self.login.stop_waiting()
+        super().closeEvent(event)
 
     def _add_page(self, page: Page) -> None:
         """Add a page to the stack and send its messages to the status bar."""
@@ -81,12 +138,11 @@ class MainWindow(QMainWindow):
         result.setFixedHeight(result.sizeHintForRow(0) * len(names) + 2 * result.frameWidth())
         return result
 
-    def _sidebar(self, icon: QIcon) -> QWidget:
+    def _sidebar(self) -> QWidget:
         """Return the sidebar: logo and name, the sections and, at the bottom, Settings."""
         result = QWidget()
         result.setFixedWidth(SIDEBAR_WIDTH)
-        logo = QLabel()
-        logo.setPixmap(icon.pixmap(QSize(LOGO_SIZE, LOGO_SIZE)))
+        logo = LogoWidget(LOGO_SIZE)
         name = QLabel(text("app_title"))
         font = QFont(name.font())
         font.setBold(True)
