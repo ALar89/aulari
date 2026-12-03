@@ -15,6 +15,8 @@ from aulari import organizer
 
 CONFIG_NAME = "config.json"
 DEFAULT_HOST = "https://e-aules.uab.cat"
+# Window theme of the Qt interface (design.md section 15.3): '' follows the system.
+THEMES = ("", "light", "dark")
 
 
 def default_site_url(now: datetime | None = None) -> str:
@@ -42,6 +44,7 @@ class Settings:
     space_style: str = ""  # '' keeps spaces in the names Aulari creates; '_' or '-' (RF21)
     check_updates: bool = True  # ask GitHub once a day for a newer version (updates.py)
     last_update_check: float = 0.0  # Unix time of the last check
+    theme: str = ""  # '' = follow the system, 'light' or 'dark' (one of THEMES)
     # Program the automatic sync task runs (D7); if Aulari now runs from another
     # place (installed instead of unzipped), the task is created again.
     auto_sync_program: str = ""
@@ -62,6 +65,12 @@ def _int_list(value: object) -> list[int] | None:
 def _text(value: object) -> str:
     """Return value if it is a string, or '' otherwise."""
     result = value if isinstance(value, str) else ""
+    return result
+
+
+def _one_of(value: object, allowed: tuple[str, ...]) -> str:
+    """Return value if it is one of the allowed strings, or '' otherwise."""
+    result = value if value in allowed else ""
     return result
 
 
@@ -108,6 +117,7 @@ def settings_from_dict(data: dict) -> Settings:
     if isinstance(data.get("last_update_check"), (int, float)):
         result.last_update_check = float(data["last_update_check"])
     result.auto_sync_program = _text(data.get("auto_sync_program"))
+    result.theme = _one_of(data.get("theme"), THEMES)
     if data.get("space_style") in organizer.SPACE_STYLES:
         result.space_style = data["space_style"]
     if isinstance(data.get("other_sites"), list):

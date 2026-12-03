@@ -163,5 +163,18 @@
   "notice_announcements": "{count} avisos nuevos",
   "notice_session_expired": "La sesión del curso {site} ha caducado: abre Aulari e inicia sesión.",
   "notice_site_failed": "No se ha podido sincronizar {site}: {error}",
-  "notice_open_app": "Abrir Aulari"
+  "notice_open_app": "Abrir Aulari",
+  "nav_courses": "Asignaturas",
+  "nav_news": "Novedades",
+  "nav_submissions": "Entregas",
+  "nav_grades": "Notas",
+  "nav_announcements": "Avisos",
+  "nav_calendar": "Calendario",
+  "nav_settings": "Ajustes",
+  "page_pending": "Esta página está en construcción.",
+  "settings_appearance": "Apariencia",
+  "theme_label": "Tema:",
+  "theme_system": "Sistema",
+  "theme_light": "Claro",
+  "theme_dark": "Oscuro"
 }

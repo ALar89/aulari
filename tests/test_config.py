@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from aulari import config, texts
+from aulari.app import CampusApp
 from aulari.config import Settings
 
 
@@ -149,6 +150,28 @@ class FolderSettingsTests(unittest.TestCase):
         data = {"year_folder": "2n Curs", "campus_subfolder": "Campus"}
         settings = config.settings_from_dict(data)
         self.assertEqual((settings.year_folder, settings.campus_subfolder), ("2n Curs", "Campus"))
+
+
+class ThemeSettingTests(unittest.TestCase):
+    """theme in the config file (design.md section 15.3)."""
+
+    def test_known_values_are_kept_and_others_follow_the_system(self) -> None:
+        """'light' and 'dark' are kept; a missing or unknown value means the system theme."""
+        self.assertEqual(config.settings_from_dict({}).theme, "")
+        self.assertEqual(config.settings_from_dict({"theme": "dark"}).theme, "dark")
+        self.assertEqual(config.settings_from_dict({"theme": "light"}).theme, "light")
+        self.assertEqual(config.settings_from_dict({"theme": "purple"}).theme, "")
+        self.assertEqual(config.settings_from_dict({"theme": 1}).theme, "")
+
+    def test_campus_app_saves_the_theme(self) -> None:
+        """set_theme() saves a known theme and refuses any other value."""
+        with tempfile.TemporaryDirectory() as folder:
+            app = CampusApp(Path(folder))
+            app.set_theme("dark")
+            self.assertEqual(CampusApp(Path(folder)).settings.theme, "dark")
+            with self.assertRaises(ValueError):
+                app.set_theme("purple")
+            self.assertEqual(CampusApp(Path(folder)).settings.theme, "dark")
 
 
 class LanguageTests(unittest.TestCase):

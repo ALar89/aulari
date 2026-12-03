@@ -41,7 +41,8 @@ a = Analysis(
     pathex=["src"],
     datas=datas,
     hiddenimports=hiddenimports,
-    excludes=["unittest", "pydoc"],
+    # The Qt interface (Phase 6) is not shipped until Phase 6.5 packages it.
+    excludes=["unittest", "pydoc", "aulari.qt", "PySide6", "shiboken6"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

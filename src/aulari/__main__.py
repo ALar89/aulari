@@ -5,6 +5,9 @@ link, through the handler registered by url_handler.py)
 it only hands the URL to the window that is waiting, and exits. The URL is
 never printed or logged.
 
+With '--qt' it starts the new Qt interface (Phase 6, D12), which is still
+being built; without it the Tkinter interface starts as before.
+
 With '--background' (started by the Windows Task Scheduler or a systemd
 user timer on Linux, decision D7) it
 syncs every academic year without a window and shows a small notice only
@@ -33,6 +36,9 @@ from aulari.ui.url_handler import CALLBACK_FLAG
 
 CALLBACK_ARGS = 3  # program + flag + URL
 BACKGROUND_ARGS = 2  # program + flag
+QT_ARGS = 2  # program + flag
+# Starts the Qt interface while it is being built (Phase 6); Tkinter stays the default.
+QT_FLAG = "--qt"
 
 
 def handle_callback(url: str) -> None:
@@ -94,12 +100,17 @@ def restore_library_path() -> None:
 
 
 def main(argv: list[str]) -> None:
-    """Run the callback mode, the background mode or the full application."""
+    """Run the callback mode, the background mode, the Qt interface or the Tkinter one."""
     restore_library_path()
     if len(argv) == CALLBACK_ARGS and argv[1] == CALLBACK_FLAG:
         handle_callback(argv[2])
     elif len(argv) == BACKGROUND_ARGS and argv[1] == scheduler.BACKGROUND_FLAG:
         run_background_mode()
+    elif len(argv) == QT_ARGS and argv[1] == QT_FLAG:
+        # Imported only here, so the Tkinter interface never loads Qt.
+        from aulari.qt.run import run_qt  # noqa: PLC0415
+
+        run_qt()
     else:
         run()
 

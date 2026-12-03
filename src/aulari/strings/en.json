@@ -163,5 +163,18 @@
   "notice_announcements": "{count} new announcements",
   "notice_session_expired": "The session of year {site} has expired: open Aulari and log in.",
   "notice_site_failed": "Could not sync {site}: {error}",
-  "notice_open_app": "Open Aulari"
+  "notice_open_app": "Open Aulari",
+  "nav_courses": "Courses",
+  "nav_news": "News",
+  "nav_submissions": "Submissions",
+  "nav_grades": "Grades",
+  "nav_announcements": "Announcements",
+  "nav_calendar": "Calendar",
+  "nav_settings": "Settings",
+  "page_pending": "This page is under construction.",
+  "settings_appearance": "Appearance",
+  "theme_label": "Theme:",
+  "theme_system": "System",
+  "theme_light": "Light",
+  "theme_dark": "Dark"
 }

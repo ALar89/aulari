@@ -163,5 +163,18 @@
   "notice_announcements": "{count} avisos nous",
   "notice_session_expired": "La sessió del curs {site} ha caducat: obre Aulari i inicia la sessió.",
   "notice_site_failed": "No s'ha pogut sincronitzar {site}: {error}",
-  "notice_open_app": "Obre Aulari"
+  "notice_open_app": "Obre Aulari",
+  "nav_courses": "Assignatures",
+  "nav_news": "Novetats",
+  "nav_submissions": "Entregues",
+  "nav_grades": "Notes",
+  "nav_announcements": "Avisos",
+  "nav_calendar": "Calendari",
+  "nav_settings": "Configuració",
+  "page_pending": "Aquesta pàgina està en construcció.",
+  "settings_appearance": "Aparença",
+  "theme_label": "Tema:",
+  "theme_system": "Sistema",
+  "theme_light": "Clar",
+  "theme_dark": "Fosc"
 }

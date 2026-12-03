@@ -20,7 +20,7 @@ import requests
 
 from aulari import auth, calendar_export, extras, news, organizer, scheduler, updates
 from aulari.calendar_export import CalendarRequest, export_calendar
-from aulari.config import Settings, load_settings, save_settings
+from aulari.config import THEMES, Settings, load_settings, save_settings
 from aulari.moodle_client import MoodleClient, MoodleError
 from aulari.organizer import LOCAL_TIMEZONE
 from aulari.registry import Registry, RegistryError
@@ -446,6 +446,16 @@ class CampusApp:
     def set_language_preference(self, language: str) -> None:
         """Remember the interface language ('' = follow the system)."""
         self.settings.language = language
+        self.save()
+
+    def set_theme(self, theme: str) -> None:
+        """Remember the window theme: '' (follow the system), 'light' or 'dark'.
+
+        Raises: ValueError for any other value; OSError when saving.
+        """
+        if theme not in THEMES:
+            raise ValueError(f"Unknown theme: {theme!r}")
+        self.settings.theme = theme
         self.save()
 
     def accept_first_run_notice(self) -> None:
