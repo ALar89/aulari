@@ -142,6 +142,8 @@ En Windows y Linux, durante el inicio de sesión, la aplicación se registra, **
 
 En Linux, la sincronización automática usa un temporizador de usuario de systemd: `~/.config/systemd/user/aulari-sync.timer` y `aulari-sync.service`, que se borran al desactivarla.
 
+En macOS, la sincronización automática usa un agente de usuario de launchd: `~/Library/LaunchAgents/io.github.alar89.aulari.sync.plist`, que se borra al desactivarla. Se ejecuta al iniciar sesión y a horas fijas (una hora que se pierde con el Mac en reposo se ejecuta al despertar). macOS avisa de que Aulari ha añadido un ítem que puede ejecutarse en segundo plano; también se puede desactivar en Ajustes del Sistema → General → Ítems de inicio y extensiones. Aulari tiene que estar en la carpeta Aplicaciones, y conviene desactivar la sincronización automática antes de borrar la aplicación.
+
 ## Seguridad y privacidad
 
 - Solo lectura: la aplicación solo llama a una lista fija de funciones de lectura del servicio web de Moodle. Nunca entrega, publica ni cambia nada en tu campus.
@@ -159,7 +161,7 @@ El material de las asignaturas pertenece a sus autores y es para los estudiantes
 
 - Solo Windows, macOS (Apple Silicon) y Linux (x86_64).
 - En Linux, los archivos descargados no se marcan como procedentes de internet y los enlaces externos se guardan como accesos directos `.url` de Windows. El aviso después de una sincronización automática necesita que el escritorio comparta su pantalla con systemd, como hacen GNOME y KDE Plasma.
-- En macOS aún no hay inicio de sesión ni sincronización automáticos, la aplicación no está notarizada, los archivos descargados no se marcan como procedentes de internet y los enlaces externos se guardan como accesos directos `.url` de Windows. Después de una actualización, macOS puede volver a preguntar si Aulari puede usar el Llavero.
+- En macOS aún no hay inicio de sesión automático, la aplicación no está notarizada, los archivos descargados no se marcan como procedentes de internet y los enlaces externos se guardan como accesos directos `.url` de Windows. Después de una actualización, macOS puede volver a preguntar si Aulari puede usar el Llavero.
 - No se descargan el texto HTML de las páginas ni los vídeos de plataformas externas.
 - Un solo equipo por carpeta de destino (otro equipo puede tomar el relevo).
 

@@ -142,6 +142,8 @@ On Windows and Linux, during login the app registers itself, **only for your use
 
 On Linux, automatic sync uses a systemd user timer: `~/.config/systemd/user/aulari-sync.timer` and `aulari-sync.service`, removed when you turn it off.
 
+On macOS, automatic sync uses a launchd user agent: `~/Library/LaunchAgents/io.github.alar89.aulari.sync.plist`, removed when you turn it off. It runs when you log in and at fixed hours (a time missed while the Mac was asleep runs when it wakes up). macOS tells you that Aulari added an item that can run in the background; you can also turn it off in System Settings → General → Login Items & Extensions. Aulari must be in the Applications folder, and you should turn automatic sync off before deleting the app.
+
 ## Security and privacy
 
 - Read-only access: the app only calls a fixed list of read functions of the Moodle web service. It never submits, posts or changes anything in your campus.
@@ -159,7 +161,7 @@ The material of your courses belongs to its authors and is for enrolled students
 
 - Windows, macOS (Apple Silicon) and Linux (x86_64) only.
 - On Linux, downloaded files are not marked as coming from the internet and external links are saved as Windows `.url` shortcuts. The notice after an automatic sync needs the desktop to share its display with systemd, as GNOME and KDE Plasma do.
-- On macOS, automatic login and automatic sync are not available yet, the app is not notarized, downloaded files are not marked as coming from the internet, and external links are saved as Windows `.url` shortcuts. After an update, macOS may ask again whether Aulari can use the Keychain.
+- On macOS, automatic login is not available yet, the app is not notarized, downloaded files are not marked as coming from the internet, and external links are saved as Windows `.url` shortcuts. After an update, macOS may ask again whether Aulari can use the Keychain.
 - The HTML text of pages and videos from external platforms are not downloaded.
 - One computer per destination folder (another computer can take over the folder).
 
