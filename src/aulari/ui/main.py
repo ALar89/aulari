@@ -18,12 +18,12 @@ from tkinter import messagebox, ttk
 import keyring.errors
 import requests
 
-from aulari import __version__, updates, xdg
+from aulari import __version__, auth, updates, xdg
 from aulari.app import CampusApp
 from aulari.log_filter import configure_logging
 from aulari.scheduler import SchedulerError
 from aulari.texts import LANGUAGES, current_language, detect_language, set_language, text
-from aulari.ui import url_handler
+from aulari.ui import mac_url_handler, url_handler
 from aulari.ui.home_frame import HomeFrame
 from aulari.ui.icon import set_window_icon
 from aulari.ui.login_frame import LoginFrame
@@ -38,6 +38,31 @@ MIN_WIDTH = 620
 MIN_HEIGHT = 560
 UPDATE_POLL_MS = 500
 WINDOW_CLASS = "Aulari"
+# Tcl command Tk on macOS calls with each URL the system sends to the app.
+MAC_LAUNCH_URL_COMMAND = "::tk::mac::LaunchURL"
+
+logger = logging.getLogger(__name__)
+
+
+def route_login_url(frame: ttk.Frame | None, redirect_url: str) -> None:
+    """Give a moodlemobile:// URL to the login screen, or ignore it on any other screen."""
+    if isinstance(frame, LoginFrame):
+        frame.receive_url(redirect_url)
+    else:
+        logger.info(
+            "Login URL ignored outside the login screen: %s", auth.redirect_shape(redirect_url)
+        )
+
+
+def bring_to_front(root: tk.Tk) -> None:
+    """macOS: show the window in front of the browser that just handed over a URL."""
+    root.deiconify()
+    root.lift()
+    try:
+        mac_url_handler.activate_app()
+    except OSError as error:
+        logger.warning("Could not bring the app to the front: %s", error)
+    root.focus_force()
 
 
 def default_app_dir() -> Path:
@@ -84,6 +109,9 @@ class MainWindow:
         self._update_queue: queue.Queue = queue.Queue(maxsize=1)
         self._frame = None
         self._language_bar = None
+        if sys.platform == "darwin":
+            # First of all: macOS may have started the app just to deliver a URL.
+            root.createcommand(MAC_LAUNCH_URL_COMMAND, self._receive_login_url)
         self._build_language_bar()
         self._remove_leftover_handler()
         self._first_run_notice()
@@ -136,6 +164,11 @@ class MainWindow:
                 webbrowser.open(release.page_url)
         except queue.Empty:
             self._root.after(UPDATE_POLL_MS, self._poll_update)
+
+    def _receive_login_url(self, redirect_url: str) -> None:
+        """macOS: Tk calls this with a moodlemobile:// URL sent by the system."""
+        bring_to_front(self._root)
+        route_login_url(self._frame, redirect_url)
 
     def _first_run_notice(self) -> None:
         """Show once that the material is for personal use only (RF12)."""
