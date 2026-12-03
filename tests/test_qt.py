@@ -121,6 +121,52 @@ class ThemeTests(unittest.TestCase):
 
 
 @unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")
+class TitleBarTests(unittest.TestCase):
+    """On Windows the title bars follow the scheme, after Qt handles the change."""
+
+    def setUp(self) -> None:
+        """Show a window (off screen) and record the title bar calls instead of making them."""
+        self.window = MainWindow(FakeApp(), QIcon())
+        self.window.show()
+        QApplication.processEvents()  # run title bar timers left by earlier tests
+        self.calls = []
+        patcher = mock.patch.object(theme, "set_dwm_dark_mode", side_effect=self.record)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self) -> None:
+        """Close the window and follow the system scheme again."""
+        self.window.close()
+        self.window.deleteLater()
+        theme.apply_theme(QApplication.instance(), "")
+        QApplication.processEvents()
+
+    def record(self, window_id: int, dark: bool) -> int:
+        """Remember the call and report success (S_OK)."""
+        self.calls.append((window_id, dark))
+        return theme.S_OK
+
+    def test_windows_sets_the_title_bar_after_the_change(self) -> None:
+        """Nothing is set at once; after the queued events the window gets the dark title bar."""
+        app = QApplication.instance()
+        with mock.patch.object(theme.sys, "platform", "win32"):
+            theme.apply_theme(app, "dark")
+            immediate = list(self.calls)
+            self.assertTrue(process_events_until(lambda: self.calls))
+        window_id = int(self.window.windowHandle().winId())
+        self.assertEqual(immediate, [])
+        self.assertIn((window_id, theme.is_dark(app)), self.calls)
+
+    def test_other_systems_leave_the_title_bar_alone(self) -> None:
+        """On Linux and macOS the title bar is never touched."""
+        for platform in ("linux", "darwin"):
+            with mock.patch.object(theme.sys, "platform", platform):
+                theme.apply_theme(QApplication.instance(), "dark")
+                QApplication.processEvents()
+        self.assertEqual(self.calls, [])
+
+
+@unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")
 class WorkerTests(unittest.TestCase):
     """The Qt worker hands results, errors and progress to the main thread."""
 
