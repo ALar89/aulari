@@ -18,10 +18,10 @@ import requests
 
 from aulari.app import AppError
 from aulari.moodle_client import InvalidTokenError, MoodleError
+from aulari.paths import default_app_dir
 from aulari.sync import NotOwnerError, SyncLockedError
 from aulari.texts import text
 from aulari.ui.login_frame import LoginFrame, system_text
-from aulari.ui.main import default_app_dir
 from aulari.ui.messages import error_message
 from aulari.ui.worker import UnexpectedError, Worker
 

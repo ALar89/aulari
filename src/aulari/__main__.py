@@ -22,17 +22,11 @@ from aulari import scheduler
 from aulari.app import CampusApp
 from aulari.background import run_background
 from aulari.log_filter import configure_logging
+from aulari.paths import LOG_DIR_NAME, LOG_FILE_NAME, default_app_dir, private_app_dir
 from aulari.texts import detect_language, set_language, text
 from aulari.ui.icon import set_window_icon
 from aulari.ui.login_handoff import send_to_running_app
-from aulari.ui.main import (
-    LOG_DIR_NAME,
-    LOG_FILE_NAME,
-    WINDOW_CLASS,
-    default_app_dir,
-    private_app_dir,
-    run,
-)
+from aulari.ui.main import WINDOW_CLASS, run
 from aulari.ui.notice import NoticeWindow
 from aulari.ui.summary import notice_text
 from aulari.ui.url_handler import CALLBACK_FLAG

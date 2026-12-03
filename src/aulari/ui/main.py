@@ -5,22 +5,20 @@ Start with:  python -m aulari
 
 import json
 import logging
-import os
 import queue
-import sys
 import threading
 import time
 import tkinter as tk
 import webbrowser
-from pathlib import Path
 from tkinter import messagebox, ttk
 
 import keyring.errors
 import requests
 
-from aulari import __version__, updates, xdg
+from aulari import __version__, updates
 from aulari.app import CampusApp
 from aulari.log_filter import configure_logging
+from aulari.paths import LOG_DIR_NAME, LOG_FILE_NAME, private_app_dir
 from aulari.scheduler import SchedulerError
 from aulari.texts import LANGUAGES, current_language, detect_language, set_language, text
 from aulari.ui import url_handler
@@ -31,46 +29,10 @@ from aulari.ui.messages import error_message
 from aulari.ui.worker import Worker, log_thread_exceptions
 
 PADDING = 12
-APP_DIR_NAME = "aulari"
-LOG_DIR_NAME = "logs"
-LOG_FILE_NAME = "aulari.log"
 MIN_WIDTH = 620
 MIN_HEIGHT = 560
 UPDATE_POLL_MS = 500
 WINDOW_CLASS = "Aulari"
-
-
-def default_app_dir() -> Path:
-    """Return the app data folder.
-
-    macOS: ~/Library/Application Support/aulari. Windows: %LOCALAPPDATA%\\aulari.
-    Linux: $XDG_DATA_HOME/aulari, usually ~/.local/share/aulari.
-    Elsewhere, or without LOCALAPPDATA: ~/.aulari.
-    """
-    base = os.environ.get("LOCALAPPDATA")
-    if sys.platform == "darwin":
-        result = Path.home() / "Library" / "Application Support" / APP_DIR_NAME
-    elif sys.platform == "linux":
-        result = xdg.data_home() / APP_DIR_NAME
-    elif base:
-        result = Path(base) / APP_DIR_NAME
-    else:
-        result = Path.home() / f".{APP_DIR_NAME}"
-    return result
-
-
-def private_app_dir() -> Path:
-    """Return the app data folder, creating it readable only by this user if it is new.
-
-    On Linux and macOS other users of the computer cannot list it or read
-    the login hand-off file (login_handoff.py). Windows ignores the mode:
-    %LOCALAPPDATA% is already private.
-
-    Raises: OSError if it cannot be created.
-    """
-    result = default_app_dir()
-    result.mkdir(mode=0o700, parents=True, exist_ok=True)
-    return result
 
 
 class MainWindow:

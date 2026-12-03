@@ -5,44 +5,19 @@ Tkinter is not thread-safe: only the main thread may touch widgets
 main thread reads them every POLL_MS milliseconds with root.after().
 """
 
-import json
-import logging
 import queue
 import threading
 import tkinter as tk
 from collections.abc import Callable
 
-import keyring.errors
-import requests
-
-from aulari.app import AppError
-from aulari.moodle_client import MoodleError
-from aulari.registry import RegistryError
-from aulari.sync import NotOwnerError, SyncLockedError
+from aulari.tasks import EXPECTED_ERRORS, UnexpectedError, log_thread_exceptions
 
 POLL_MS = 100
 MESSAGE_DONE = "done"
 MESSAGE_ERROR = "error"
 MESSAGE_PROGRESS = "progress"
-# Errors a task may raise on purpose; anything else is a bug and is logged.
-EXPECTED_ERRORS = (
-    AppError,
-    MoodleError,
-    NotOwnerError,
-    SyncLockedError,
-    RegistryError,
-    requests.RequestException,
-    keyring.errors.KeyringError,
-    json.JSONDecodeError,
-    OSError,
-    ValueError,
-)
-
-logger = logging.getLogger(__name__)
-
-
-class UnexpectedError(Exception):
-    """The task stopped with an error nobody expected (details are in the log)."""
+# Kept importable from here for the Tkinter modules and their tests.
+__all__ = ["EXPECTED_ERRORS", "POLL_MS", "UnexpectedError", "Worker", "log_thread_exceptions"]
 
 
 class Worker:
@@ -113,16 +88,3 @@ class Worker:
             on_error(UnexpectedError())
         if not finished:
             self._root.after(POLL_MS, self._poll, on_done, on_error, on_progress)
-
-
-def log_thread_exceptions() -> None:
-    """Send uncaught exceptions of worker threads to the (redacted) log."""
-
-    def hook(args: threading.ExceptHookArgs) -> None:
-        """Log the exception with its traceback through the logging filters."""
-        logger.error(
-            "Unexpected error in a background task",
-            exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
-        )
-
-    threading.excepthook = hook
