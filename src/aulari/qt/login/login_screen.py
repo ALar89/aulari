@@ -183,10 +183,15 @@ class LoginScreen(QWidget):
         self.address.returnPressed.connect(self._continue)
         eaules_url = default_site_url()
         eaules_label = text("login_suggest_eaules", year=organizer.site_label(eaules_url))
-        suggestions = QHBoxLayout()
-        suggestions.addWidget(self._suggestion(eaules_label, eaules_url))
-        suggestions.addWidget(self._suggestion(text("login_suggest_caronte"), CARONTE_URL))
-        suggestions.addStretch(1)
+        # One per row: side by side they do not fit with wider fonts (Ubuntu).
+        suggestions = QVBoxLayout()
+        suggestions.addWidget(
+            self._suggestion(eaules_label, eaules_url), alignment=Qt.AlignmentFlag.AlignLeft
+        )
+        suggestions.addWidget(
+            self._suggestion(text("login_suggest_caronte"), CARONTE_URL),
+            alignment=Qt.AlignmentFlag.AlignLeft,
+        )
         self.continue_button = PrimaryButton(text("login_continue"))
         self.continue_button.clicked.connect(self._continue)
         where = link_label(text("login_where"))
