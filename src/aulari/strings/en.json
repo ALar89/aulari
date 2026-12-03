@@ -157,6 +157,7 @@
   "auto_sync_on": "Automatic sync on ({label}, and when you log in).",
   "auto_sync_off": "Automatic sync off.",
   "error_scheduler": "Could not schedule the automatic sync.",
+  "error_app_location": "For automatic sync, move Aulari to the Applications folder and open it from there (not from the disk image or from Downloads).",
   "notice_title": "Aulari: there is news in your campus.",
   "notice_new_files": "{count} new files",
   "notice_new_versions": "{count} new versions",
