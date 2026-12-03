@@ -67,7 +67,7 @@ tar -xzf Aulari-<version>-linux-x86_64.tar.gz -C ~/Applications
 
 It needs a 64-bit PC (x86_64) with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later) and:
 
-- a keyring with the Secret Service interface, where the session is stored: GNOME Keyring (GNOME, Cinnamon, Xfce...) or KWallet 5.97 or later (KDE Plasma). Without one, Aulari cannot keep you logged in;
+- a keyring with the Secret Service interface, where the session is stored: GNOME Keyring (GNOME, Cinnamon, Xfce...) or KWallet 5.97 or later (KDE Plasma). Without one, Aulari cannot keep you logged in. If your computer logs in automatically without a password, the keyring cannot open by itself: the first time it asks you to choose a password for it, and later it asks for that password when Aulari needs the session;
 - `xdg-mime` and `update-desktop-database` (packages `xdg-utils` and `desktop-file-utils`, installed by default on most desktops) for the automatic login;
 - systemd for the automatic sync.
 

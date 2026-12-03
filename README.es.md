@@ -67,7 +67,7 @@ tar -xzf Aulari-<versión>-linux-x86_64.tar.gz -C ~/Applications
 
 Necesita un PC de 64 bits (x86_64) con glibc 2.39 o posterior (Ubuntu 24.04, Debian 13, Fedora 40 o posteriores) y:
 
-- un llavero con la interfaz Secret Service, donde se guarda la sesión: GNOME Keyring (GNOME, Cinnamon, Xfce...) o KWallet 5.97 o posterior (KDE Plasma). Sin él, Aulari no puede mantener la sesión iniciada;
+- un llavero con la interfaz Secret Service, donde se guarda la sesión: GNOME Keyring (GNOME, Cinnamon, Xfce...) o KWallet 5.97 o posterior (KDE Plasma). Sin él, Aulari no puede mantener la sesión iniciada. Si el equipo entra solo, sin contraseña, el llavero no se puede abrir por sí mismo: la primera vez pide elegir una contraseña para él, y después la pide cuando Aulari necesita la sesión;
 - `xdg-mime` y `update-desktop-database` (paquetes `xdg-utils` y `desktop-file-utils`, instalados por defecto en la mayoría de escritorios) para el inicio de sesión automático;
 - systemd para la sincronización automática.
 
