@@ -18,6 +18,9 @@ Claude Code no las toma por su cuenta. Cada una lleva la opción recomendada.
 | D9 | Sitios sin inicio de sesión por navegador (Caronte, §10) | **ACEPTADA (2026-12-02): inicio de sesión con usuario y contraseña** mediante `login/token.php`, solo si la configuración pública dice `typeoflogin` 1; con cualquier otro valor, o si la configuración no responde, sigue el flujo de navegador (D1). Comprobado en el código de Moodle 3.11 y 4.5 que `login/token.php` no mira el User-Agent ni nada que haya que falsear. Condiciones: solo HTTPS, contraseña solo en el cuerpo POST, sin seguir redirecciones, el campo se vacía al leerlo y la contraseña no se guarda ni se registra (el filtro de logs censura `password=`); se descarta `privatetoken` y el token se valida con `site_info`. En contra: Aulari ve la contraseña, cosa que el flujo de navegador evita. Descartada la alternativa de abrir `launch.php` justo después de iniciar sesión en la web: Caronte responde igualmente `pluginnotenabledorconfigured` (probado por el usuario el 2026-12-02). Código propio, basado en el trabajo de la PR #8 de Araam07. |
 | D10 | Actividades VPL (Caronte, §10) | **ACEPTADA (2026-12-02): opción (c)**, un `.url` a la página de cada actividad VPL visible, en la carpeta de su sección (allí están el enunciado y los archivos). No añade funciones a la lista blanca. Antes: Caronte tiene 76 actividades `vpl` en 3 asignaturas y Aulari no las descarga. Opciones: (a) no hacer nada (se ven en Caronte); (b) guardar el enunciado y los archivos que da el profesor, añadiendo a la lista blanca solo funciones de lectura de `mod_vpl` (por ejemplo `mod_vpl_info`), tras comprobar en el código del plugin que no hacen nada más; nunca las de guardar o evaluar entregas; (c) solo un enlace `.url` a cada actividad. Recomendado: (c) primero, que no necesita funciones nuevas, y (b) si el usuario echa en falta los enunciados. |
 | D11 | Versión para Linux | **ACEPTADA (2026-12-03), desde la 0.8.0**, después de que el usuario la probara en Ubuntu (§10). Solo x86_64; carpeta de PyInstaller en un `Aulari-<versión>-linux-x86_64.tar.gz`, compilada en Ubuntu 24.04 (glibc 2.39 o posterior) con atestación y publicada en la misma versión. Datos en `$XDG_DATA_HOME/aulari` (`~/.local/share/aulari`, permisos 0700). Token en el llavero Secret Service (GNOME Keyring o KWallet) mediante `keyring`, que en Linux necesita **`secretstorage`** y sus dependencias `jeepney`, `cryptography`, `cffi` y `pycparser`: **dependencias aprobadas por el usuario el 2026-12-02** (van solo en `requirements-linux.txt` y `requirements-dev-linux.txt`; Windows y macOS no cambian). Inicio de sesión automático con una entrada `.desktop` oculta y `xdg-mime` mientras dura (§10). Sincronización automática con un temporizador de usuario de systemd (D7). **Desde la 0.8.1 (decidido por el usuario el 2026-12-03), también un paquete `.deb`** para Ubuntu, Debian y derivadas, como el instalador de Windows junto al `.zip`: programa en `/opt/aulari`, orden `aulari`, entrada de menú e icono; se crea con `dpkg-deb` (ya instalado en los ordenadores de GitHub, sin dependencias nuevas). Se sigue publicando el `.tar.gz` para las demás distribuciones. Descartado AppImage: necesita `appimagetool` y, en Ubuntu 24.04, instalar a mano `libfuse2t64`. |
+| D12 | Interfaz nueva con Qt | **ACEPTADA (2026-12-03).** Especificación completa en §15 y plan en §13 (Fase 6). Dependencia aprobada: **PySide6** (LGPL-3.0; con PyInstaller `--onedir` las bibliotecas de Qt quedan como archivos aparte, lo que cumple la LGPL; sus licencias van a `THIRD_PARTY_LICENSES`; el ejecutable crece de forma notable). Migrar la interfaz de Tkinter a **PySide6 (Qt)**, que adopta el aspecto nativo y el modo claro u oscuro de cada sistema (estilo `windows11`, `macos`, Breeze en KDE). Rehacer la disposición a la vez que la migración, no por separado: ventana única con **barra lateral** (Asignaturas, Novedades, Entregas, Notas, Avisos, Calendario; abajo Ajustes y la cuenta con «Cerrar sesión»), páginas en lugar de ventanas sueltas, cabecera con el curso y el botón principal «Sincronizar», columna derecha con próximas entregas, carpeta de destino y sincronización automática, y barra de estado. Paleta preferida: **azul y dorado** (claro: acento `#1F3A8A`, texto sobre acento `#FFFFFF`, dorado `#C9A227` con texto `#3A2C00`; oscuro: acento `#8AB4F8` con texto `#0B1A33`, dorado `#E2C25A` con texto `#3A2C00`). El dorado se reserva para lo nuevo (etiqueta «Nuevo»), nunca para acciones. El núcleo no cambia; lo delicado es adaptar el inicio de sesión automático (socket local), la sincronización en segundo plano y el empaquetado. Diseño de referencia en el lienzo de claude.ai del usuario. |
+| D13 | Asignaturas y «Otros espacios» | **ACEPTADA (2026-12-02).** La lista separa las asignaturas de los demás espacios del campus (coordinación, Consell d'Estudiants, VIU la UAB...). En la **primera conexión**, un diálogo «Organiza tus cursos» muestra una **propuesta automática** (por palabras clave del nombre o, si la API la da a los alumnos, por la categoría del curso: **por verificar**) y el usuario la corrige curso a curso («Asignatura» / «Otro espacio»), con «Continuar» o «Decidir más tarde». Se puede **cambiar después** desde Ajustes y desde la propia lista (menú contextual «Mover a Otros espacios» / «Marcar como asignatura»). La clasificación **solo ordena la lista**: lo que se sincroniza lo siguen decidiendo las casillas de cada curso, también en «Otros espacios». Se guarda por curso (ID de Moodle) en la configuración. Detalle en RF22. |
+| D14 | macOS: inicio de sesión y sincronización automáticos | **ACEPTADA COMO INVESTIGACIÓN (2026-12-03); la implementación se decide después de verificar.** Hoy en macOS el inicio de sesión es manual (D8) y **no hay sincronización automática**. Además, la casilla se muestra igual y `scheduler.py` tomaría la rama de Windows (`schtasks`), que no existe en macOS: **ocultar la casilla en macOS** mientras no haya implementación (arreglo pequeño, válido ya en Tkinter). Vías a investigar: (a) **recibir `moodlemobile://`**: declarar el esquema en `CFBundleURLTypes` del `Info.plist` de la `.app` (opción `info_plist` del `.spec` de PyInstaller) y leer la dirección con el evento de apertura de Qt (`QEvent.FileOpen` con `url()`) en la `QApplication`, que es como macOS la entrega (no por la línea de órdenes); (b) **sincronización automática con `launchd`**: un LaunchAgent en `~/Library/LaunchAgents/io.github.alar89.aulari.sync.plist` con `StartInterval`, cargado con `launchctl bootstrap gui/<uid>` y borrado al desactivar o desinstalar. **Pruebas:** el usuario no tiene Mac y una máquina virtual de macOS en Hyper-V no es viable (la licencia de Apple solo permite virtualizar macOS en hardware de Apple). Plan: pruebas unitarias del `plist` y del registro del esquema; pruebas en los Mac de GitHub Actions (cargar y descargar el LaunchAgent; abrir `moodlemobile://` con `open` contra la `.app` compilada, **por verificar** si el ordenador de GitHub lo permite); y prueba manual de una persona con Mac antes de publicar: el usuario cree tener un portátil Mac (**modelo, procesador y versión de macOS por confirmar**; la `.app` publicada solo funciona en Apple Silicon) y, si no sirve, el autor de la PR #4. Nada de esto se publica como «probado» sin esa prueba manual. |
 | D5 | Nombre del proyecto | "Moodle" es marca registrada. **Revisado el 2026-11-06:** la política de marcas de Moodle (moodle.com/trademarks) dice que no se puede usar "Moodle" en el nombre del software, sin distinguir "… for Moodle"; solo se permite describir la integración ("works with Moodle™"). Recomendado: nombre propio sin "Moodle" y la integración en la descripción; nunca el logotipo de Moodle ni de la UAB. **ACEPTADA (2026-11-06): «Aulari»** (libre en PyPI; en GitHub solo repositorios vacíos con nombres parecidos). Descripción: «Funciona con Moodle™». |
 
 ## 2. Resumen
@@ -31,7 +34,7 @@ Claude Code no las toma por su cuenta. Cada una lleva la opción recomendada.
 | ID | Requisito |
 |---|---|
 | RF1 | URL del campus configurable, UAB por defecto. Si el sitio no permite el acceso, mensaje claro. |
-| RF2 | Inicio de sesión según D1. **Cerrar sesión** borra el token del keyring y explica que el token sigue siendo válido hasta que caduque: en e-aules no hay forma de revocarlo desde el perfil (ver §10). |
+| RF2 | Inicio de sesión según D1. **Cerrar sesión** pide antes confirmación en un diálogo («¿Cerrar sesión en <campus>?», con «Cancelar» como opción por defecto y «Cerrar sesión» como acción destructiva), tanto desde la barra lateral como desde Ajustes; avisa de que los archivos descargados no se borran y de que se detiene también la sincronización automática de ese campus. Al confirmar, borra el token del keyring y explica que el token sigue siendo válido hasta que caduque: en e-aules no hay forma de revocarlo desde el perfil (ver §10). |
 | RF3 | Selección de asignaturas con casillas; se recuerda la última selección. **La primera vez no se marca ninguna** (decidido el 2026-11-06): en e-aules la clasificación `inprogress` incluye también los espacios que no son asignaturas, y el usuario puede no querer todas. Los cursos nuevos se proponen, no se descargan sin confirmar. |
 | RF4 | Alias de carpeta por asignatura (§5), editable. Cambiarlo después mueve la carpeta y actualiza el registro en una sola transacción. |
 | RF5 | Descarga de archivos (`resource`), carpetas (`folder`, conservando su `filepath`), archivos incrustados en páginas (`page`, sin su `index.html`; decidido el 2026-11-06) y adjuntos de tareas (`introattachments`; las imágenes incrustadas de `introfiles` se ignoran). Enlaces externos como `.url` seguro (§5). |
@@ -61,6 +64,7 @@ Claude Code no las toma por su cuenta. Cada una lleva la opción recomendada.
 |---|---|
 | RF20 | **Nombre de la carpeta de cada curso académico** (`2025-26` → `2n Curs`), por sitio, y **subcarpeta opcional para el material del campus** dentro de cada asignatura (`BD/Campus/`), global. Los dos se pueden cambiar en cualquier momento: la app mueve las carpetas y actualiza el registro en una sola transacción, y deshace los movimientos si algo falla (detalles en §5). |
 | RF21 | **Espacios en los nombres**: opción global «con espacios» (por defecto), «guion bajo» (`01_Tema_1/Tema_5.pdf`) o «guion» (`01-Tema-1/Tema-5.pdf`) para las carpetas y archivos que crea Aulari. Se puede cambiar en cualquier momento y renombra también lo ya descargado (detalles en §5). |
+| RF22 | **Clasificación asignatura / otro espacio** (D13): diálogo en la primera conexión con propuesta automática editable; cambio posterior desde Ajustes y menú contextual de la lista; grupo «Otros espacios» al final de la lista de cursos; independiente de las casillas de sincronización; guardado por ID de curso. |
 
 RF16–RF18 usan funciones de lectura nuevas (`mod_forum_*`, `mod_assign_get_submission_status`, `gradereport_*`): se comprueban antes en e-aules con un script de prueba. Descartados por ahora: guardar los foros completos. Más adelante: sincronización automática e idiomas catalán e inglés.
 
@@ -358,6 +362,8 @@ Todas las funciones responden a un estudiante en e-aules:
 | Proton Calendar duplica eventos al reimportar | **Comprobado (2026-11-06): no duplica** gracias a los UID estables. Pendiente: eventos modificados o borrados en Moodle |
 | Cambios en Moodle rompen la app | Pruebas con respuestas grabadas; código abierto |
 | Antivirus o SmartScreen bloquean el ejecutable | `--onedir`, compilación en CI, SignPath |
+| Qt hace el ejecutable mucho más grande | Medir en la subfase 6.5; excluir módulos de Qt que no se usen en el `.spec` |
+| No hay Mac para probar (D14) | Pruebas automáticas en GitHub Actions y prueba manual de una persona con Mac antes de publicar |
 
 ## 13. Plan por fases
 
@@ -366,7 +372,83 @@ Todas las funciones responden a un estudiante en e-aules:
 3. **Calendario** según D3.
 4. **Interfaz Tkinter.**
 5. **Empaquetado y publicación.**
+6. **Migración a Qt (D12, §15).** En la rama `migracion-qt`, por subfases; cada una se termina, la prueba el usuario y la confirma antes de la siguiente. La interfaz Tkinter sigue funcionando hasta que la de Qt la cubra entera.
+    1. **Esqueleto:** `QApplication`, ventana principal con barra lateral y páginas vacías, tema (Sistema / Claro / Oscuro) y paleta azul y dorado (§15.3). El núcleo no cambia.
+    2. **Inicio de sesión en dos pasos con tutorial** (§15.4), reutilizando el flujo actual (`login_handoff`, `url_handler`) en Windows y Linux, y la contraseña de D9.
+    3. **Páginas conectadas al núcleo:** Asignaturas (con D13), Novedades, Entregas, Notas, Avisos, Calendario y Ajustes (§15.5).
+    4. **Diálogos:** primera conexión (D13), resumen de la sincronización, confirmación del cierre de sesión (RF2), sincronización en curso con cancelación.
+    5. **Empaquetado en los tres sistemas:** `.spec`, instalador de Windows, `.dmg`, `.deb` y `.tar.gz`; `THIRD_PARTY_LICENSES` con Qt; comprobar tamaño y arranque.
+    6. **macOS (D14):** investigación y, si se decide, implementación con las pruebas descritas.
+
+    Las subfases 1 a 5 se hacen y se prueban en **Windows y Linux**. En macOS, mientras tanto, solo se exige que la compilación y los tests de GitHub Actions sigan en verde.
+    7. **Retirar Tkinter** cuando el usuario confirme que la versión Qt lo cubre todo.
 
 ## 14. Fuera de alcance v1
 
 El HTML de las páginas (sí sus archivos incrustados) y vídeos, varios equipos sincronizando a la vez, servicio web con credenciales ajenas, clasificación con IA, ejecución en Raspberry Pi.
+
+## 15. Interfaz nueva con Qt (D12): especificación
+
+Diseño de referencia: lienzo de diseño del usuario en claude.ai (no se enlaza aquí porque el repositorio es público; el usuario pasa el enlace si hace falta). Este apartado es la fuente para implementar: si el lienzo y este texto difieren, manda este texto y se avisa al usuario.
+
+### 15.1 Principios
+
+- **Aspecto nativo:** Qt dibuja con el estilo del sistema (`windows11` en Windows, `macos` en macOS, Breeze en KDE; en GNOME, Fusion). No se imita un sistema en otro. Solo se fijan la paleta (§15.3), la estructura y los textos.
+- **Una ventana**, con barra lateral y páginas. Nada de ventanas sueltas salvo diálogos.
+- **El núcleo no cambia:** la interfaz llama a las mismas funciones que la de Tkinter. La red va en un hilo de trabajo y la interfaz solo se actualiza desde el hilo principal mediante señales.
+- **Textos en `strings/*.json`** (castellano, catalán e inglés), como ahora. Los textos de este apartado son los de castellano.
+- **Accesible:** todos los botones solo con icono llevan nombre accesible; el orden de tabulación sigue el visual; los colores cumplen contraste 4,5:1 en texto.
+
+### 15.2 Estructura de la ventana
+
+- **Barra lateral** (unos 236 px): logo y «Aulari»; **selector de campus** («e-aules · Curso 2026-27», cambia entre los sitios de RF19 y Caronte); secciones **Asignaturas, Novedades, Entregas, Notas, Avisos, Calendario**; abajo **Ajustes** y la cuenta («Mi cuenta», campus, botón «Cerrar sesión»).
+- **Contadores:** «Nuevo» en dorado junto a Novedades si hay archivos nuevos; número de pendientes junto a Entregas y de no leídos junto a Avisos.
+- **Sección seleccionada:** la marca el estilo del sistema (barrita de acento en Windows, icono en acento en macOS, fila rellena en KDE).
+- **Cabecera de cada página:** título, subtítulo con el resumen (por ejemplo, «Curso 2026-27 · 4 de 11 seleccionadas») y acciones de la página a la derecha.
+- **Barra de estado:** última sincronización o progreso de la sincronización en curso, y estado de la sincronización automática.
+
+### 15.3 Paleta y tema
+
+- **Tema:** selector «Sistema / Claro / Oscuro» en Ajustes (nuevo). «Sistema» sigue el modo del sistema y cambia en caliente.
+- **Paleta azul y dorado:**
+
+| Uso | Claro | Oscuro |
+|---|---|---|
+| Acento (botón principal, casillas marcadas, selección) | `#1F3A8A`, texto `#FFFFFF` | `#8AB4F8`, texto `#0B1A33` |
+| Dorado (solo «Nuevo» y «Vence pronto») | `#C9A227`, texto `#3A2C00` | `#E2C25A`, texto `#3A2C00` |
+| Peligro (solo «Cerrar sesión» al confirmar) | `#B42318`, texto `#FFFFFF` | `#F97066`, texto `#2B0A07` |
+| Logo | `#1F3A8A` | `#8AB4F8` |
+
+- **Reglas:** el dorado nunca se usa para acciones; un solo botón principal por pantalla; el resto, botones normales del sistema. Los fondos, bordes y textos secundarios son los del estilo nativo.
+
+### 15.4 Inicio de sesión en dos pasos
+
+1. **Paso 1, dirección del campus:** campo «Dirección del campus» (cualquier Moodle), sugerencias rápidas «e-aules (UAB) · <curso>» y «Caronte (Escola d'Enginyeria)», botón «Continuar» y enlace «¿Dónde encuentro la dirección?».
+2. **Detección:** al continuar, `tool_mobile_get_public_config` decide el método (D1 navegador; D9 usuario y contraseña si `typeoflogin` es 1). Si el sitio no permite ninguno, mensaje claro (RF1). No hay código específico por campus: las sugerencias solo rellenan el campo.
+3. **Paso 2:** arriba, el campus detectado (nombre del sitio y dirección) con «Cambiar»; debajo, «Iniciar sesión en el navegador» (con «¿No funciona? Pega la dirección a mano») o los campos de usuario y contraseña con la nota de que la contraseña no se guarda.
+4. **Tutorial** (diálogo desde el enlace del paso 1), tres pasos: abrir el campus e iniciar sesión; copiar la dirección de la barra del navegador, hasta el curso académico si lo incluye (`e-aules.uab.cat/2026-27`) o solo el principio si no (`caronte.uab.cat`), con una barra de direcciones dibujada que resalta la parte a copiar; pegarla y continuar. **Sin capturas reales** del campus (datos personales y marca de la UAB).
+5. Pie de la pantalla: «Funciona con Moodle™. No es una herramienta oficial de la UAB.»
+
+### 15.5 Páginas
+
+| Página | Contenido | Acciones |
+|---|---|---|
+| Asignaturas | Lista con casilla (sincronizar o no), nombre, código, abreviatura de la carpeta (D4) y botón para abrirla; grupo «Otros espacios» al final (D13); columna derecha con próximas entregas (RF15), carpeta de destino (RF13) y sincronización automática (D7) | «Sincronizar todos los cursos», «Sincronizar» (principal); durante la sincronización, «Cancelar» y la asignatura en curso resaltada |
+| Novedades | Archivos nuevos y versiones nuevas agrupados por día (Hoy, Ayer, Esta semana), con asignatura, sección, hora y botón de carpeta | Filtro «Todo / Archivos nuevos / Versiones nuevas», «Abrir Novedades.txt» (RF14), «Marcar todo como visto» |
+| Entregas | Tabla: tarea, asignatura, fecha límite, estado («Vence en N días» en dorado, «Pendiente», «Entregada»), nota (RF17) | Filtro «Pendientes / Todas» |
+| Notas | Por asignatura seleccionada: nota actual, elementos calificados con barra de progreso (RF18) | Abrir el detalle de una asignatura |
+| Avisos | Títulos con punto de no leído, asignatura y fecha; nunca el texto (RF16) | «Abrir en el campus», filtro «Todos / Sin leer» |
+| Calendario | Vista de mes con entregas, cuestionarios y eventos del profesor | Mes anterior / siguiente, «Hoy», filtros por tipo, «Exportar calendario» (.ics, D3) |
+| Ajustes | Campus y cursos (sitios con su estado y «Cerrar sesión» o «Volver a entrar», «Añadir campus o curso…»); carpetas y nombres (destino, carpeta del curso RF20, subcarpeta del campus, espacios en los nombres RF21); sincronización (D7, avisar de versiones nuevas); cursos («Asignaturas y otros espacios…» D13, «Recuperar archivos borrados…» RF8); apariencia e idioma; «Acerca de» | — |
+
+### 15.6 Diálogos
+
+- **Primera conexión (D13):** «Organiza tus cursos», propuesta automática curso a curso con «Asignatura / Otro espacio», recuento, «Decidir más tarde» y «Continuar».
+- **Resumen de la sincronización:** archivos nuevos, versiones nuevas y errores; lista de lo nuevo; «Abrir carpeta», «Ver novedades», «Cerrar».
+- **Cerrar sesión (RF2):** «¿Cerrar sesión en <campus>?»; avisa de que se detiene también la sincronización automática de ese campus, de que los archivos no se borran y de que en e-aules el acceso sigue siendo válido en el servidor hasta que caduque; «Cancelar» (por defecto) y «Cerrar sesión» (color de peligro).
+
+### 15.7 Por sistema
+
+- **Windows y Linux:** inicio de sesión automático con `moodlemobile://` como ahora; sincronización automática con el Programador de tareas o systemd.
+- **macOS:** hasta que se resuelva D14, inicio de sesión manual y **sin** la opción de sincronización automática (oculta, no desactivada).
+- Las capturas que se hagan para el README o para revisar el diseño no muestran nombres, notas ni material reales.

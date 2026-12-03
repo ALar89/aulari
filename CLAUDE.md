@@ -11,8 +11,10 @@ App de escritorio en Python que descarga el material de un Moodle (por defecto, 
 - **Fase 3 terminada** (confirmada por el usuario el 2026-11-06): `calendar_export.py`, verificado con Proton Calendar (sin duplicados al reimportar).
 - **Fase 4 terminada** (confirmada por el usuario el 2026-11-06): interfaz Tkinter en `src/aulari/ui/` (`python -m aulari`), login automático con `moodlemobile://`, sincronización con calendario, alias, «Recuperar borrados».
 - **Fase 5 cerrada** (confirmada por el usuario el 2026-11-07): nombre «Aulari» (D5), ampliación RF13–RF19, README en inglés y castellano, licencia MIT, dependencias con hashes, ejecutable PyInstaller verificado, CI en verde y flujo de versiones en GitHub Actions. Repositorio: https://github.com/ALar89/aulari.
-- Siguiente paso: hacer público el repositorio y publicar `v0.1.0` (etiqueta → compilación en GitHub con atestación). Después, solicitar la firma a SignPath. Más adelante: sincronización automática e idiomas catalán e inglés.
-- **Investigación en curso: Caronte** (sección 8). Pasos 1 a 7 hechos el 2026-12-02: **D9 decidida** (inicio de sesión con contraseña) y resultados en `docs/design.md` §10. **D10** decidida el mismo día: un `.url` a cada actividad VPL.
+- **Versión publicada: v0.8.1** (Windows con instalador, macOS Apple Silicon y Linux x86_64 en `.tar.gz` y `.deb`). Ya hechos: sincronización automática en Windows y Linux (D7) e idiomas catalán e inglés. Pendiente aparte: solicitar la firma a SignPath.
+- **Siguiente paso: Fase 6, migración de la interfaz a Qt (D12, aceptada el 2026-12-03)**, en la rama `migracion-qt`, por subfases: plan en `docs/design.md` §13 y especificación en §15. Reglas de trabajo en la sección 9 de este archivo.
+- **macOS (D14, investigación aceptada el 2026-12-03):** sin inicio de sesión ni sincronización automáticos. Arreglo inmediato: ocultar la casilla de sincronización automática en macOS. Pruebas: automáticas en GitHub Actions y manuales en un portátil Mac que el usuario cree tener (modelo por confirmar). **Las subfases 6.1–6.5 avanzan en Windows y Linux**; en macOS solo se exige que CI siga en verde.
+- **Caronte** (sección 8, terminada). Pasos 1 a 7 hechos el 2026-12-02: **D9 decidida** (inicio de sesión con contraseña) y resultados en `docs/design.md` §10. **D10** decidida el mismo día: un `.url` a cada actividad VPL.
 - **Versión para Linux (D11, aceptada el 2026-12-03):** probada por el usuario en Ubuntu (máquina virtual de Hyper-V) y publicada desde la 0.8.0 (`docs/design.md` §10).
 - Hay **decisiones pendientes** en `docs/design.md` §1. Claude no las toma por su cuenta: las plantea al usuario.
 - No empezar una fase hasta que la anterior funcione y el usuario lo confirme.
@@ -40,7 +42,9 @@ Programación estructurada clásica, código didáctico:
 - Variables inicializadas al principio de la función, con nombres descriptivos. Anotaciones de tipo en las firmas.
 - Funciones pequeñas: una tarea, con docstring.
 - Código, comentarios y docstrings **en inglés**. README en inglés (`README.md`) y en castellano (`README.es.md`), con el mismo contenido. Rutas con `pathlib`.
-- Tkinter: la red va en un `threading.Thread`; la interfaz solo se toca desde el hilo principal con `root.after()`. El núcleo nunca importa `tkinter`.
+- Tkinter (interfaz actual): la red va en un `threading.Thread`; la interfaz solo se toca desde el hilo principal con `root.after()`.
+- Qt (Fase 6): la red va en un hilo de trabajo (`QThread` o `threading.Thread`) y la interfaz solo se toca desde el hilo principal mediante señales. Las mismas reglas de estilo valen para los métodos de Qt (un único `return`, sin `break`).
+- El núcleo nunca importa `tkinter` ni `PySide6`.
 
 ```python
 def find_course_by_id(courses: list[dict], course_id: int) -> dict | None:
@@ -87,7 +91,7 @@ def read_config(path: Path) -> dict:
 ## 5. Entorno y comandos (Windows, PowerShell)
 
 - Python 3.14. Entorno: `py -3.14 -m venv .venv`, `.venv\Scripts\Activate.ps1`, `pip install -r requirements-dev.txt` y `pip install -e .` (paquete editable: `aulari` se importa sin tocar `sys.path`).
-- Dependencias declaradas en `requirements.in` y `requirements-dev.in`, y fijadas con hashes en `requirements.txt` y `requirements-dev.txt` (`pip-compile --generate-hashes --strip-extras --allow-unsafe`). Aprobadas: `requests`, `keyring`, `tzdata` (zonas horarias en Windows), `ruff`, `pyinstaller` y `pip-tools` (solo para compilar, aprobados el 2026-11-07), `macholib` (solo para compilar en macOS, la pide PyInstaller; aprobado el 2026-11-10), Inno Setup (solo para crear el instalador de Windows en GitHub Actions, donde ya viene instalado; aprobado el 2026-12-02), `secretstorage` con `jeepney`, `cryptography`, `cffi` y `pycparser` (solo en Linux, el llavero Secret Service de `keyring`; en `requirements-linux.txt` y `requirements-dev-linux.txt`; aprobados el 2026-12-02), y `setuptools` solo como backend de compilación (fijado en `pyproject.toml`). **Cualquier otra se pide antes de instalarla.**
+- Dependencias declaradas en `requirements.in` y `requirements-dev.in`, y fijadas con hashes en `requirements.txt` y `requirements-dev.txt` (`pip-compile --generate-hashes --strip-extras --allow-unsafe`). Aprobadas: `requests`, `keyring`, `tzdata` (zonas horarias en Windows), `ruff`, `pyinstaller` y `pip-tools` (solo para compilar, aprobados el 2026-11-07), `macholib` (solo para compilar en macOS, la pide PyInstaller; aprobado el 2026-11-10), Inno Setup (solo para crear el instalador de Windows en GitHub Actions, donde ya viene instalado; aprobado el 2026-12-02), `secretstorage` con `jeepney`, `cryptography`, `cffi` y `pycparser` (solo en Linux, el llavero Secret Service de `keyring`; en `requirements-linux.txt` y `requirements-dev-linux.txt`; aprobados el 2026-12-02), `setuptools` solo como backend de compilación (fijado en `pyproject.toml`) y **`PySide6`** para la interfaz Qt (aprobado el 2026-12-03, D12; licencia LGPL-3.0, sus licencias van a `THIRD_PARTY_LICENSES`; se recompilan los `requirements*.txt` con hashes). **Cualquier otra se pide antes de instalarla.**
 - Tests: `python -m unittest discover -s tests -v`, antes de cada commit.
 - Formato y lint: `ruff format` y `ruff check`. En `pyproject.toml` se desactivan las reglas que contradicen el estilo: `RET501`–`RET505`, `SIM110`, `SIM111`, `PLR1714` y `C4`.
 - Comandos de PowerShell: rutas con `\`, `Remove-Item` en lugar de `rm -rf`.
@@ -118,7 +122,7 @@ aulari/
 │   ├── config.py           # user settings (JSON, no secrets)
 │   ├── log_filter.py       # secret redaction
 │   ├── strings/*.json      # UI texts (ca, es, en)
-│   └── ui/                 # Tkinter
+│   └── ui/                 # Tkinter (la Fase 6 añade la interfaz Qt y retira esta al final)
 └── tests/
     ├── fixtures/           # anonymized API responses only
     └── test_*.py
@@ -138,7 +142,7 @@ Objetivo: saber cómo se obtiene un token legítimamente en e-aules. Script de c
 5. Grabar las respuestas en `%LOCALAPPDATA%\aulari\recordings\`.
 6. Escribir en `docs/design.md` §10 lo verificado y lo descartado.
 
-## 8. Investigación: Caronte (D9, pendiente)
+## 8. Investigación: Caronte (D9 y D10, decididas)
 
 **Contexto.** `https://caronte.uab.cat` es una plataforma de la Escola d'Enginyeria de la UAB. Es un **Moodle**: el perfil muestra el QR de la app móvil. Se entra con un **formulario propio de usuario y contraseña** (no parece el inicio de sesión centralizado de la UAB) y permite crear cuentas nuevas. Objetivo: decidir si Aulari puede admitirlo como **segundo sitio**, cumpliendo todas las reglas de la sección 4.
 
@@ -159,3 +163,17 @@ Objetivo: saber cómo se obtiene un token legítimamente en e-aules. Script de c
     - Grabar las respuestas en `%LOCALAPPDATA%\aulari\recordings\caronte\`.
 6. **Dos sitios a la vez.** Revisar si la configuración, el registro SQLite, la clave del keyring (D6) y la interfaz ya admiten más de un sitio en paralelo (e-aules y Caronte). Si no, describir qué cambiaría y plantearlo; no implementarlo.
 7. **Documentar.** Subsección «Caronte» en `docs/design.md` §10 con lo verificado y lo descartado, y fila D9 en §1 con la opción recomendada.
+
+## 9. Fase 6: migración a Qt (D12)
+
+**Objetivo.** Sustituir la interfaz Tkinter por una de Qt (PySide6) con la estructura, la paleta y los textos de `docs/design.md` §15, sin cambiar el núcleo.
+
+**Reglas.**
+
+- Rama `migracion-qt`. Una subfase cada vez (§13, Fase 6); al acabar cada una: tests en verde, `ruff`, resumen de lo hecho y esperar a que el usuario la pruebe y la confirme.
+- **Antes de la primera subfase:** plantear al usuario el plan de archivos (qué módulos nuevos en `src/aulari/`, cómo convive con la interfaz Tkinter durante la migración, cómo se elige cuál arranca) y esperar confirmación.
+- La interfaz Tkinter sigue funcionando hasta la subfase 7. No se borra nada de ella antes.
+- Si algo de §15 no encaja con lo que el núcleo ofrece (por ejemplo, datos que la API no da), **parar y preguntar**; no inventar datos ni pantallas.
+- Los textos nuevos van a `strings/*.json` en los tres idiomas.
+- **macOS (D14):** primero investigar y documentar en `docs/design.md` §10; implementar solo cuando el usuario lo decida. Nada se anuncia como probado en macOS sin la prueba manual de una persona con Mac.
+- Al terminar cada subfase, actualizar la sección 1 de este archivo y, si cambia algo visible, los dos README.
