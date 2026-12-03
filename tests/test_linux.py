@@ -106,9 +106,13 @@ class UrlHandlerLinuxTests(LinuxTestCase):
         self.assertIn("MimeType=x-scheme-handler/moodlemobile;\n", content)
         self.assertIn("NoDisplay=true\n", content)
         self.assertEqual(runner.default, url_handler.DESKTOP_NAME)
+        # The "Open with" dialog of GNOME only offers programs in mimeinfo.cache.
+        update = [url_handler.UPDATE_DATABASE, str(desktop.parent)]
+        self.assertEqual(runner.calls.count(update), 1)
         url_handler.unregister(self.app_dir, runner=runner)
         self.assertEqual(runner.default, OTHER_DESKTOP)
         self.assertFalse(desktop.exists())
+        self.assertEqual(runner.calls.count(update), 2)
         self.assertFalse((self.app_dir / url_handler.BACKUP_NAME).exists())
 
     def test_without_previous_handler(self) -> None:

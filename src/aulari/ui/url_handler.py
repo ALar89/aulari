@@ -12,11 +12,14 @@ so tests can use a harmless test key.
 
 Linux (decided on 2026-12-02): a hidden menu entry
 ~/.local/share/applications/aulari-login.desktop, made the default for
-x-scheme-handler/moodlemobile with xdg-mime (part of xdg-utils). The command
-runner is a parameter so tests never change the real default.
+x-scheme-handler/moodlemobile with xdg-mime (part of xdg-utils), and listed
+with update-desktop-database: the "Open with" dialog of GNOME, which Chrome
+and Firefox use, only offers listed programs (seen on Ubuntu, 2026-12-03).
+The command runner is a parameter so tests never change the real default.
 """
 
 import json
+import logging
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -25,6 +28,8 @@ from aulari import scheduler, xdg
 
 if sys.platform == "win32":
     import winreg
+
+logger = logging.getLogger(__name__)
 
 SCHEME = "moodlemobile"
 CLASSES_PATH = r"Software\Classes"
@@ -37,6 +42,7 @@ COMMAND_SUBKEY = r"shell\open\command"
 DESKTOP_NAME = "aulari-login.desktop"
 MIME_TYPE = f"x-scheme-handler/{SCHEME}"
 XDG_MIME = "xdg-mime"
+UPDATE_DATABASE = "update-desktop-database"
 # Characters that would need escaping in the Exec line of a .desktop file.
 # A program path with any of them is refused (the manual login still works).
 UNSAFE_EXEC_CHARS = frozenset('"`$\\%\n')
@@ -269,6 +275,20 @@ def _xdg_mime(arguments: list[str], runner: scheduler.Runner) -> str:
     return result
 
 
+def _update_database(runner: scheduler.Runner) -> None:
+    """List the menu entries of ~/.local/share/applications by link type (mimeinfo.cache).
+
+    A failure is only logged: the default set with xdg-mime still works in
+    browsers that do not use the "Open with" dialog.
+    """
+    try:
+        completed = runner([UPDATE_DATABASE, str(desktop_path().parent)])
+        if completed.returncode != 0:
+            logger.warning("update-desktop-database failed: %s", completed.stderr.strip())
+    except OSError as error:
+        logger.warning("update-desktop-database not available: %s", error)
+
+
 def _register_linux(app_dir: Path, runner: scheduler.Runner) -> None:
     """Write the menu entry and make it the default for moodlemobile://.
 
@@ -284,6 +304,7 @@ def _register_linux(app_dir: Path, runner: scheduler.Runner) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as desktop_file:
         desktop_file.write(entry)
+    _update_database(runner)
     _xdg_mime(["default", DESKTOP_NAME, MIME_TYPE], runner)
 
 
@@ -307,4 +328,5 @@ def _unregister_linux(app_dir: Path, runner: scheduler.Runner) -> None:
             if previous:
                 _xdg_mime(["default", previous, MIME_TYPE], runner)
         path.unlink()
+        _update_database(runner)
     backup_path.unlink(missing_ok=True)
