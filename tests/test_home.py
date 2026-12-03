@@ -7,13 +7,14 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from tkinter import ttk
+from unittest import mock
 
 from aulari.app import CourseChoice, Deadline, SyncResult
 from aulari.config import Settings
 from aulari.sync import Progress, SyncSummary
 from aulari.texts import text
 from aulari.ui import summary
-from aulari.ui.home_frame import HomeFrame
+from aulari.ui.home_frame import HomeFrame, auto_sync_supported
 from aulari.ui.news_window import NewsWindow
 from aulari.ui.worker import Worker
 
@@ -203,6 +204,47 @@ class HomeFrameSmokeTests(unittest.TestCase):
         self.assertEqual(self.frame._status.get(), text("space_style_done"))
         self.frame._style_failed(ValueError("x"))
         self.assertEqual(self.frame._space_style.get(), text("space_style_underscore"))
+
+
+class AutoSyncVisibilityTests(unittest.TestCase):
+    """The automatic sync controls are hidden on macOS (D14), shown elsewhere."""
+
+    def test_supported_systems(self) -> None:
+        """Windows and Linux have automatic sync; macOS does not."""
+        expected = {"win32": True, "linux": True, "darwin": False}
+        for platform, supported in expected.items():
+            with mock.patch("aulari.ui.home_frame.sys.platform", platform):
+                self.assertEqual(auto_sync_supported(), supported, platform)
+
+    def build_frame(self, supported: bool) -> HomeFrame:
+        """Return a HomeFrame built as if automatic sync were (not) supported."""
+        with mock.patch("aulari.ui.home_frame.auto_sync_supported", return_value=supported):
+            result = HomeFrame(self.root, FakeApp(), Worker(self.root), lambda: None, lambda: None)
+        return result
+
+    def setUp(self) -> None:
+        """Create a hidden root, or skip without a display."""
+        try:
+            self.root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("No display available for Tkinter")
+        self.root.withdraw()
+
+    def tearDown(self) -> None:
+        """Destroy the root window."""
+        self.root.destroy()
+
+    def test_hidden_on_macos(self) -> None:
+        """Without support the checkbox and interval box are not placed at all."""
+        frame = self.build_frame(supported=False)
+        self.assertEqual(frame._auto_check.winfo_manager(), "")
+        self.assertEqual(frame._auto_box.winfo_manager(), "")
+
+    def test_shown_on_windows_and_linux(self) -> None:
+        """With support both controls are placed in the row."""
+        frame = self.build_frame(supported=True)
+        self.assertEqual(frame._auto_check.winfo_manager(), "pack")
+        self.assertEqual(frame._auto_box.winfo_manager(), "pack")
 
 
 class NewsWindowTests(unittest.TestCase):

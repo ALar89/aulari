@@ -56,6 +56,12 @@ def open_in_explorer(folder: Path) -> None:
         webbrowser.open(folder.as_uri())
 
 
+def auto_sync_supported() -> bool:
+    """Return True if this system has automatic sync (D7): Windows and Linux, not macOS (D14)."""
+    result = sys.platform in ("win32", "linux")
+    return result
+
+
 WRAP_PIXELS = 520
 # Space styles (RF21) and the text key of each one in the selector.
 SPACE_STYLE_KEYS = {
@@ -213,14 +219,20 @@ class HomeFrame(ttk.Frame):
         self._style_box.bind("<<ComboboxSelected>>", self._style_selected)
 
     def _build_auto_row(self) -> None:
-        """Create the automatic sync checkbox and interval selector (D7)."""
+        """Create the automatic sync checkbox and interval selector (D7).
+
+        On macOS both are created but not shown, because there is no automatic
+        sync there yet (D14); the update check box is shown everywhere.
+        """
+        shown = auto_sync_supported()
         auto_row = ttk.Frame(self)
         auto_row.pack(fill="x", pady=(PADDING // 2, 0))
         self._auto = tk.BooleanVar(value=self._app.settings.auto_sync_hours > 0)
         self._auto_check = ttk.Checkbutton(
             auto_row, text=text("auto_sync_label"), variable=self._auto, command=self._auto_changed
         )
-        self._auto_check.pack(side="left")
+        if shown:
+            self._auto_check.pack(side="left")
         self._auto_labels = {text(f"auto_every_{hours}"): hours for hours in ALLOWED_HOURS}
         current = self._app.settings.auto_sync_hours or ALLOWED_HOURS[0]
         self._auto_interval = tk.StringVar(value=text(f"auto_every_{current}"))
@@ -231,7 +243,8 @@ class HomeFrame(ttk.Frame):
             state="readonly",
             width=16,
         )
-        self._auto_box.pack(side="left", padx=(PADDING // 2, 0))
+        if shown:
+            self._auto_box.pack(side="left", padx=(PADDING // 2, 0))
         self._auto_box.bind("<<ComboboxSelected>>", self._auto_changed)
         self._check_updates = tk.BooleanVar(value=self._app.settings.check_updates)
         ttk.Checkbutton(
