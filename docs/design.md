@@ -311,6 +311,7 @@ Todas las funciones responden a un estudiante en e-aules:
 - Paquete `.deb` para Ubuntu, Debian y derivadas (`packaging/make_deb.sh`, `packaging/linux/aulari.desktop`): programa en `/opt/aulari`, orden `aulari`, entrada de menú con icono (`/usr/share/pixmaps/aulari.png`). El trabajo de publicación lo instala en el ordenador de GitHub y comprueba el programa, el enlace de la orden y la entrada de menú (`desktop-file-validate`). Probada la estructura del paquete en Windows con un `dpkg-deb` simulado; el paquete real solo se crea en GitHub.
 - Las ventanas tienen la clase `Aulari` (antes `Tk`), que coincide con `StartupWMClass` de la entrada de menú, para que el dock de Linux muestre el icono de Aulari.
 - Desinstalar el `.deb` no borra el temporizador de systemd del usuario (`dpkg` funciona como administrador, no en la sesión del usuario): el README pide desactivar antes la sincronización automática.
+- Publicada el 2026-12-03: `Aulari-Setup-v0.8.1.exe` (16 MB, `6247a14d…0efa307`), `Aulari-v0.8.1-windows.zip` (18 MB, `0ba0f5fe…1438b2`), `Aulari-v0.8.1-macos-arm64.dmg` (19 MB, `41a7cf70…7beab7`), `Aulari-v0.8.1-linux-amd64.deb` (32 MB, `f9bd2212…a4d50c`) y `Aulari-v0.8.1-linux-x86_64.tar.gz` (40 MB, `2d494f2c…6eaa72`), cada uno con su `.sha256` y su atestación de procedencia, comprobadas en la API de GitHub. Los seis trabajos en verde, incluida la instalación del `.deb` en el ordenador de GitHub. Pendiente: instalarlo en un escritorio Ubuntu.
 
 ### Caronte (caronte.uab.cat, verificado el 2026-12-02)
 
