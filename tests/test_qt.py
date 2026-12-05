@@ -32,7 +32,7 @@ try:
     from aulari.qt import theme
     from aulari.qt.badge import GoldBadge
     from aulari.qt.main_window import MIN_WIDTH, SECTION_KEYS, MainWindow
-    from aulari.qt.pages import news_page, submissions_page
+    from aulari.qt.pages import calendar_page, news_page, submissions_page
     from aulari.qt.primary_button import ChoiceButton, PrimaryButton
     from aulari.qt.session import Session, is_expired
     from aulari.qt.sidebar import SectionList, section_style
@@ -481,7 +481,7 @@ class MainWindowTests(unittest.TestCase):
         self.assertIs(self.window.pages.currentWidget(), self.window.settings_page)
         self.assertEqual(sidebar.sections.currentRow(), -1)
         sidebar.sections.setCurrentRow(5)
-        self.assertEqual(self.window.pages.currentWidget().title.text(), text("nav_calendar"))
+        self.assertIs(self.window.pages.currentWidget(), self.window.calendar_page)
         self.assertEqual(sidebar.bottom.currentRow(), -1)
 
     def test_theme_selector(self) -> None:
@@ -551,18 +551,23 @@ class MainWindowTests(unittest.TestCase):
         self.assertEqual(page.table.rowCount(), 0)
 
     def test_calendar_page(self) -> None:
-        """The month lists its events; a kind filter hides them; export reports the path."""
+        """Today's events are labels in the grid; a kind can be hidden; other months are empty."""
         self.show_section("nav_calendar")
         page = self.window.calendar_page
-        self.assertEqual(page.table.rowCount(), 2)
-        page.filter_buttons[calendar_export.KIND_QUIZ].click()
-        self.assertEqual(page.table.rowCount(), 1)
-        self.assertEqual(page.table.item(0, 3).text(), text("kind_submission"))
+        self.assertEqual(len(page.chips), 2)
+        self.assertEqual(page.chips[0].full_text, "ALG · P1")
+        page.filter_boxes[calendar_export.KIND_QUIZ].setChecked(False)
+        self.assertEqual(len(page.chips), 1)
+        title = page.title.text()
+        page.next_button.click()
+        self.assertEqual(page.chips, [])
+        self.assertNotEqual(page.title.text(), title)
+        page.today_button.click()
+        self.assertEqual(page.title.text(), title)
         page.export_button.click()
         self.assertTrue(process_events_until(lambda: self.app.exports == 1))
-        self.assertTrue(
-            process_events_until(lambda: self.window.statusBar().currentMessage() != "")
-        )
+        status = self.window.statusBar()
+        self.assertTrue(process_events_until(lambda: status.currentMessage() != ""))
 
     def test_courses_page_saves_the_selection(self) -> None:
         """The course list shows the courses; ticking one saves the selection."""
@@ -678,6 +683,31 @@ class NewsGroupTests(unittest.TestCase):
         self.assertFalse(news_page.passes_filter(version, news_page.FILTER_NEW))
         self.assertTrue(news_page.passes_filter(version, news_page.FILTER_VERSIONS))
         self.assertTrue(news_page.passes_filter(new_file, news_page.FILTER_ALL))
+
+
+@unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")
+class MonthGridTests(unittest.TestCase):
+    """Weeks of the calendar page: always from Monday to Sunday."""
+
+    def test_month_days(self) -> None:
+        """December 2026 starts on Tuesday: the grid starts on Monday 30 November."""
+        days = calendar_page.month_days(2026, 12)
+        self.assertEqual(days[0], date(2026, 11, 30))
+        self.assertEqual(days[-1], date(2027, 1, 3))
+        self.assertEqual(len(days), 35)
+        self.assertEqual(days[0].weekday(), 0)
+        self.assertEqual(len(calendar_page.month_days(2026, 3)), 42)  # Sunday the 1st
+
+    def test_shifted_month(self) -> None:
+        """Moving across the end of a year changes the year."""
+        self.assertEqual(calendar_page.shifted_month(2026, 12, 1), (2027, 1))
+        self.assertEqual(calendar_page.shifted_month(2027, 1, -1), (2026, 12))
+
+    def test_weekdays_start_on_monday(self) -> None:
+        """The first header is Monday even in English, where Qt would start on Sunday."""
+        with mock.patch.object(calendar_page, "current_language", return_value="en"):
+            names = calendar_page.weekday_names()
+        self.assertEqual((names[0], names[6]), ("Mon", "Sun"))
 
 
 if __name__ == "__main__":
