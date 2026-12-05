@@ -13,6 +13,7 @@ from aulari.log_filter import configure_logging
 from aulari.paths import LOG_DIR_NAME, LOG_FILE_NAME, private_app_dir
 from aulari.qt import theme
 from aulari.qt.main_window import MainWindow
+from aulari.qt.notice import NoticeWindow
 from aulari.tasks import log_thread_exceptions
 from aulari.texts import detect_language, set_language, text
 
@@ -45,6 +46,7 @@ def run_qt() -> None:
         theme.apply_theme(qt_app, campus.settings.theme)
         windows = []
         open_window(campus, windows)
+        windows[0].startup_checks()
         qt_app.exec()
 
 
@@ -61,3 +63,14 @@ def open_window(campus: CampusApp, windows: list[MainWindow]) -> None:
     while windows:
         windows.pop().close()
     windows.append(window)
+
+
+def run_notice(message: str, app_command: list[str], theme_setting: str) -> None:
+    """Show the notice of a background sync with news (D7) until it closes."""
+    qt_app = QApplication(sys.argv)
+    qt_app.setApplicationName(text("app_title"))
+    qt_app.setWindowIcon(app_icon())
+    theme.apply_theme(qt_app, theme_setting)
+    notice = NoticeWindow(message, app_command)
+    notice.show_in_corner()
+    qt_app.exec()

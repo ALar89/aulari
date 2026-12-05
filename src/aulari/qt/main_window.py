@@ -2,15 +2,21 @@
 
 Layout from design.md sections 15.2 and 15.4. The window carries out what
 changes the whole screen: log in and out, switch or add a campus, an expired
-session and the end of a sync. The summary of a sync and the log out
-confirmation are plain message boxes until Phase 6.4 brings their dialogs.
+session and the end of a sync, with the dialogs of design.md 15.6: the
+first connection (D13), the sync summary and the log out confirmation (RF2).
+At start it also shows the personal-use notice once (RF12), points the
+automatic sync task to this copy (D7) and looks for a new version.
 """
 
+import functools
 import logging
+import time
+from pathlib import Path
 
 import keyring.errors
-from PySide6.QtCore import Signal
-from PySide6.QtGui import QCloseEvent
+import requests
+from PySide6.QtCore import QUrl, Signal
+from PySide6.QtGui import QCloseEvent, QDesktopServices
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
@@ -22,13 +28,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aulari.app import AppError, CampusApp, SyncResult
+from aulari import __version__, updates
+from aulari.app import AppError, CampusApp, CourseChoice, SyncResult
 from aulari.config import default_site_url
+from aulari.qt.dialogs import SHOW_FOLDER, SHOW_NEWS, SyncSummaryDialog, confirm_logout
 from aulari.qt.login.login_screen import LoginScreen
+from aulari.qt.organize_dialog import OrganizeCoursesDialog
 from aulari.qt.pages.announcements_page import AnnouncementsPage
 from aulari.qt.pages.base import Page
 from aulari.qt.pages.calendar_page import CalendarPage
-from aulari.qt.pages.courses_page import CoursesPage
+from aulari.qt.pages.courses_page import CoursesPage, open_folder
 from aulari.qt.pages.grades_page import GradesPage
 from aulari.qt.pages.news_page import NewsPage
 from aulari.qt.pages.settings_page import SettingsPage
@@ -36,17 +45,34 @@ from aulari.qt.pages.submissions_page import SubmissionsPage
 from aulari.qt.session import Session
 from aulari.qt.sidebar import SECTION_KEYS, Sidebar, campus_name
 from aulari.qt.worker import Worker
+from aulari.scheduler import SchedulerError
 from aulari.sync import NotOwnerError, Progress
 from aulari.texts import text
 from aulari.ui import url_handler
 from aulari.ui.messages import error_message
-from aulari.ui.summary import progress_text, summary_text, sync_all_text
+from aulari.ui.summary import progress_text
 
 MIN_WIDTH = 1000
 MIN_HEIGHT = 640
 PROGRESS_WIDTH = 220
 
 logger = logging.getLogger(__name__)
+
+
+def newer_release_or_none() -> updates.Release | None:
+    """Worker thread: return a newer release, or None (also when GitHub cannot be reached)."""
+    result = None
+    try:
+        result = updates.newer_release()
+    except (requests.RequestException, ValueError) as error:
+        logger.info("Update check failed: %s", type(error).__name__)
+    return result
+
+
+def first_connection(app: CampusApp, choices: list[CourseChoice]) -> bool:
+    """Return True if the courses of this campus were never organized (D13)."""
+    result = bool(choices) and not app.settings.classified_courses
+    return result
 
 
 class MainWindow(QMainWindow):
@@ -61,6 +87,7 @@ class MainWindow(QMainWindow):
         self._app = app
         self.worker = Worker(self)
         self.session = Session(app, self.worker, self)
+        self._organizing = False  # the first connection dialog is open
         self.setWindowTitle(text("app_title"))
         self.login = LoginScreen(app, self.worker)
         # The floor of the window size goes on a screen, not on the window: a
@@ -154,6 +181,7 @@ class MainWindow(QMainWindow):
         self.session.sync_progress.connect(self._sync_progress)
         self.session.sync_finished.connect(self._sync_finished)
         self.session.sync_failed.connect(self._sync_failed)
+        self.session.courses_changed.connect(self._courses_changed)
         self.worker.busy_changed.connect(self.sidebar.set_busy)
 
     def _remove_leftover_handler(self) -> None:
@@ -163,6 +191,49 @@ class MainWindow(QMainWindow):
         except OSError:
             # Not Windows or Linux, or the registry is not writable: nothing to clean.
             logger.debug("No URL handler cleanup possible")
+
+    # --- start ---------------------------------------------------------
+
+    def startup_checks(self) -> None:
+        """Once per start: the personal-use notice, the sync task and new versions."""
+        self._first_run_notice()
+        self._refresh_auto_sync()
+        self._check_updates()
+
+    def _first_run_notice(self) -> None:
+        """Show once that the material is for personal use only (RF12)."""
+        if not self._app.settings.first_run_notice_seen:
+            QMessageBox.information(self, text("app_title"), text("first_run_notice"))
+            try:
+                self._app.accept_first_run_notice()
+            except OSError as error:
+                logger.warning("Could not save settings: %s", error)
+
+    def _refresh_auto_sync(self) -> None:
+        """Point the automatic sync task to this copy of Aulari if it moved (D7)."""
+        try:
+            if self._app.refresh_auto_sync():
+                logger.info("Automatic sync task now runs this program")
+        except (SchedulerError, OSError) as error:
+            logger.warning("Could not update the sync task: %s", error)
+
+    def _check_updates(self) -> None:
+        """Ask GitHub for a newer version, at most once a day (updates.py)."""
+        now = time.time()
+        if self._app.update_check_due(now):
+            try:
+                self._app.record_update_check(now)
+            except OSError as error:
+                logger.warning("Could not save settings: %s", error)
+            self.session.run(newer_release_or_none, self._update_checked)
+
+    def _update_checked(self, release: object) -> None:
+        """Main thread: offer to open the download page of a newer version."""
+        if isinstance(release, updates.Release):
+            question = text("update_available", version=release.version, current=__version__)
+            answer = QMessageBox.question(self, text("app_title"), question)
+            if answer == QMessageBox.StandardButton.Yes:
+                QDesktopServices.openUrl(QUrl(release.page_url))
 
     # --- screens -------------------------------------------------------
 
@@ -250,9 +321,7 @@ class MainWindow(QMainWindow):
 
     def _logout(self) -> None:
         """Delete the stored session after confirming (RF2), then show the login."""
-        question = text("logout_confirm", site=campus_name(self._app.settings.site_url))
-        answer = QMessageBox.question(self, text("app_title"), question)
-        if answer == QMessageBox.StandardButton.Yes:
+        if confirm_logout(campus_name(self._app.settings.site_url), self):
             try:
                 self._app.logout()
                 self.show_login()
@@ -264,6 +333,26 @@ class MainWindow(QMainWindow):
         if self.screens.currentWidget() is self.main_area:
             QMessageBox.information(self, text("app_title"), text("error_invalid_token"))
             self.show_login()
+
+    def _courses_changed(self, choices: object) -> None:
+        """The first time the courses of a campus arrive, offer to organize them (D13)."""
+        if not self._organizing and first_connection(self._app, list(choices)):
+            self._organizing = True
+            dialog = OrganizeCoursesDialog(
+                list(choices),
+                accept_key="organize_continue",
+                reject_key="organize_later",
+                title_key="organize_first_title",
+                parent=self,
+            )
+            dialog.finished.connect(functools.partial(self._organized, dialog))
+            dialog.open()
+
+    def _organized(self, dialog: OrganizeCoursesDialog, _code: int) -> None:
+        """Store the choice; 'Decide later' keeps the proposal, which Settings can change."""
+        self._organizing = False
+        self.session.classify(dialog.other_spaces(), dialog.subjects())
+        dialog.deleteLater()
 
     def _auto_sync_changed(self) -> None:
         """Show the automatic sync state in the status bar and in both pages."""
@@ -295,13 +384,23 @@ class MainWindow(QMainWindow):
         """Show the summary; an expired session asks for the login again."""
         self.progress.setVisible(False)
         self.statusBar().clearMessage()
-        if isinstance(result, SyncResult):
-            if result.summary.invalid_token:
-                self._session_expired()
-            else:
-                QMessageBox.information(self, text("summary_title"), summary_text(result))
+        if isinstance(result, SyncResult) and result.summary.invalid_token:
+            self._session_expired()
         else:
-            QMessageBox.information(self, text("summary_title"), sync_all_text(list(result)))
+            self.show_summary(result)
+
+    def show_summary(self, result: object) -> None:
+        """Show the summary of a sync and do what the user asks when closing it."""
+        dialog = SyncSummaryDialog(result, self)
+        dialog.exec()
+        if dialog.requested == SHOW_FOLDER:
+            destination = self._app.settings.destination
+            if destination and Path(destination).is_dir():
+                open_folder(Path(destination))
+            else:
+                self.statusBar().showMessage(text("error_no_destination"))
+        elif dialog.requested == SHOW_NEWS:
+            self.sidebar.sections.setCurrentRow(SECTION_KEYS.index("nav_news"))
 
     def _sync_failed(self, error: Exception) -> None:
         """Offer to take over a folder owned by another computer (D2), or show the error."""

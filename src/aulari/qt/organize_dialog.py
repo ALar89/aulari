@@ -2,8 +2,8 @@
 
 One row per course with two exclusive buttons, 'Subject' and 'Other space',
 starting from the proposal of the core (or the user's earlier choice). It
-only returns the choice; the caller stores it. Phase 6.4 reuses it after the
-first connection.
+only returns the choice; the caller stores it. Settings opens it, and the
+main window the first time the courses of a campus arrive.
 """
 
 from PySide6.QtWidgets import (
@@ -36,11 +36,12 @@ class OrganizeCoursesDialog(QDialog):
         choices: list[CourseChoice],
         accept_key: str = "organize_save",
         reject_key: str = "cancel_button",
+        title_key: str = "organize_title",
         parent: QWidget | None = None,
     ) -> None:
         """Create one row per course and the two buttons of the dialog."""
         super().__init__(parent)
-        self.setWindowTitle(text("organize_title"))
+        self.setWindowTitle(text(title_key))
         self.resize(DIALOG_WIDTH, DIALOG_HEIGHT)
         self._choices = list(choices)
         self.other_buttons: dict[int, ChoiceButton] = {}

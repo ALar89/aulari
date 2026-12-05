@@ -16,17 +16,19 @@ from aulari.qt import theme
 ACCENT_GROUPS = (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive)
 
 
-def primary_palette(base: QPalette, colors: dict[str, str]) -> QPalette:
-    """Return base with the button and its text in the accent colours."""
+def primary_palette(base: QPalette, colors: dict[str, str], fill: str = "accent") -> QPalette:
+    """Return base with the button in colors[fill] and its text in colors['on_' + fill]."""
     result = QPalette(base)
     for group in ACCENT_GROUPS:
-        result.setColor(group, QPalette.ColorRole.Button, QColor(colors["accent"]))
-        result.setColor(group, QPalette.ColorRole.ButtonText, QColor(colors["on_accent"]))
+        result.setColor(group, QPalette.ColorRole.Button, QColor(colors[fill]))
+        result.setColor(group, QPalette.ColorRole.ButtonText, QColor(colors["on_" + fill]))
     return result
 
 
 class PrimaryButton(QPushButton):
     """A push button in the accent colour, which follows theme changes."""
+
+    FILL = "accent"
 
     def __init__(self, label: str, parent: QWidget | None = None) -> None:
         """Create the button in the colours of the current scheme."""
@@ -35,14 +37,20 @@ class PrimaryButton(QPushButton):
         theme.on_scheme_change(self._scheme_changed)
 
     def _apply_colors(self) -> None:
-        """Set the accent colours of the scheme in use now."""
+        """Set the colours of the scheme in use now."""
         app = QApplication.instance()
         colors = theme.colors_for(theme.is_dark(app))
-        self.setPalette(primary_palette(app.palette(), colors))
+        self.setPalette(primary_palette(app.palette(), colors, self.FILL))
 
     def _scheme_changed(self, _scheme: Qt.ColorScheme) -> None:
         """Take the accent colours of the new scheme."""
         self._apply_colors()
+
+
+class DangerButton(PrimaryButton):
+    """The button that confirms 'Log out', in the danger colour (design.md 15.3)."""
+
+    FILL = "danger"
 
 
 class ChoiceButton(QPushButton):

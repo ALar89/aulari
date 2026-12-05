@@ -15,11 +15,12 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-from aulari import calendar_export
-from aulari.app import AppError, CalendarEntry, CourseChoice, NewsItem
+from aulari import calendar_export, updates
+from aulari.app import AppError, CalendarEntry, CourseChoice, NewsItem, SiteSyncResult, SyncResult
 from aulari.config import Settings
 from aulari.extras import AnnouncementRow, SubmissionRow
 from aulari.moodle_client import InvalidTokenError
+from aulari.sync import ChangedFile, SyncSummary
 from aulari.tasks import UnexpectedError
 from aulari.texts import text
 
@@ -27,14 +28,16 @@ QT_AVAILABLE = True
 try:
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QPalette
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QMessageBox
 
-    from aulari.qt import theme
+    from aulari.qt import dialogs, main_window, theme
     from aulari.qt.badge import GoldBadge
+    from aulari.qt.dialogs import SyncSummaryDialog
     from aulari.qt.main_window import MIN_WIDTH, SECTION_KEYS, MainWindow
+    from aulari.qt.notice import NoticeWindow
     from aulari.qt.organize_dialog import OrganizeCoursesDialog
     from aulari.qt.pages import calendar_page, news_page, submissions_page
-    from aulari.qt.primary_button import ChoiceButton, PrimaryButton
+    from aulari.qt.primary_button import ChoiceButton, DangerButton, PrimaryButton
     from aulari.qt.session import Session, is_expired
     from aulari.qt.sidebar import SectionList, section_style
     from aulari.qt.worker import Worker
@@ -344,6 +347,7 @@ class FakeApp:
             CourseChoice(3, "VIU Espai", is_new=False, selected=False, other_space=True),
         ]
         self.classified = None
+        self.settings.classified_courses = [1, 2, 3]  # no first connection dialog
         now = datetime.now().astimezone()
         self.news = [
             NewsItem("ALG", "01 - Tema 1", "notes.pdf", False, now, None, seen=False),
@@ -584,6 +588,78 @@ class MainWindowTests(unittest.TestCase):
         self.assertEqual(dialog.subjects(), [1])
         self.assertEqual(dialog.count.text(), text("organize_count", subjects=1, others=2))
         dialog.deleteLater()
+
+    def test_first_connection_dialog(self) -> None:
+        """Courses never organized: the dialog opens once and 'Decide later' keeps the proposal."""
+        app = FakeApp()
+        app.settings.classified_courses = []
+        window = make_window(app)
+        self.assertTrue(process_events_until(lambda: window._organizing))
+        dialog = window.findChild(OrganizeCoursesDialog)
+        self.assertEqual(dialog.windowTitle(), text("organize_first_title"))
+        dialog.reject()
+        self.assertTrue(process_events_until(lambda: app.classified is not None))
+        self.assertEqual(app.classified, ([3], [1, 2]))
+        self.assertFalse(window._organizing)
+        window.deleteLater()
+
+    def test_summary_dialog(self) -> None:
+        """Counts and the list of what is new; 'Show news' opens the News page."""
+        summary = SyncSummary(new=1, new_versions=1, errors=["x"])
+        summary.changes = [ChangedFile("AL/a.pdf", False), ChangedFile("AL/b.pdf", True)]
+        result = SyncResult(summary)
+        dialog = SyncSummaryDialog(result)
+        expected = text("summary_counts", new=1, versions=1, errors=1)
+        self.assertEqual(dialog.counts.text(), expected)
+        self.assertEqual(dialog.changes.count(), 2)
+        self.assertIn(text("change_new_version_tag"), dialog.changes.item(1).text())
+        dialog.news_button.click()
+        self.assertEqual(dialog.requested, dialogs.SHOW_NEWS)
+        # The user clicks 'Show news' as soon as the dialog opens.
+        with mock.patch.object(SyncSummaryDialog, "exec", SyncSummaryDialog._show_news):
+            self.window.show_summary(result)
+        self.assertIs(self.window.pages.currentWidget(), self.window.news_page)
+
+    def test_summary_of_every_year(self) -> None:
+        """'Sync all' adds the years up; a failed year counts as one error."""
+        first = SiteSyncResult("https://a", SyncResult(SyncSummary(new=2)))
+        failed = SiteSyncResult("https://b", error=OSError("x"))
+        totals = dialogs.sync_totals([first, failed])
+        self.assertEqual((totals.new, totals.errors), (2, 1))
+
+    def test_logout_box(self) -> None:
+        """'Cancel' is the default; 'Log out' is the danger button."""
+        box, logout = dialogs.logout_box("e-aules")
+        self.assertIsInstance(logout, DangerButton)
+        self.assertEqual(box.defaultButton().text(), text("cancel_button"))
+        self.assertIn("e-aules", box.text())
+        box.deleteLater()
+
+    def test_update_notice(self) -> None:
+        """A newer version asks before opening its page; a failed check is quiet."""
+        release = updates.Release("9.9.9", "https://example.invalid/r")
+        with (
+            mock.patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes),
+            mock.patch.object(main_window.QDesktopServices, "openUrl") as opened,
+        ):
+            self.window._update_checked(release)
+            self.window._update_checked(None)
+        self.assertEqual(opened.call_count, 1)
+        with mock.patch.object(updates, "newer_release", side_effect=ValueError):
+            self.assertIsNone(main_window.newer_release_or_none())
+
+    def test_background_notice(self) -> None:
+        """The notice shows the message; 'Open Aulari' starts the app and closes it."""
+        started = []
+        notice = NoticeWindow("2 new files.", ["aulari"], started.append)
+        notice.show_in_corner()
+        self.assertTrue(notice.isVisible())
+        self.assertEqual(notice.label.text(), "2 new files.")
+        self.assertTrue(notice.timer.isActive())
+        notice.open_button.click()
+        self.assertEqual(started, [["aulari"]])
+        self.assertFalse(notice.isVisible())
+        notice.deleteLater()
 
     def test_news_page(self) -> None:
         """Groups by day, bold for unseen, the 'New' badge; marking as seen clears it."""
