@@ -112,6 +112,7 @@ class LoginScreen(QWidget):
     """The two login steps in a centred card, with the footer below it."""
 
     logged_in = Signal()
+    back_requested = Signal()  # go back to the campus that was active before
 
     def __init__(self, app: CampusApp, worker: Worker, parent: QWidget | None = None) -> None:
         """Create both steps and show step 1."""
@@ -196,6 +197,8 @@ class LoginScreen(QWidget):
         self.continue_button.clicked.connect(self._continue)
         where = link_label(text("login_where"))
         where.linkActivated.connect(self._show_tutorial)
+        self.back_link = link_label(text("login_back"))
+        self.back_link.linkActivated.connect(self.back_requested.emit)
 
         layout = QVBoxLayout(result)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -205,6 +208,7 @@ class LoginScreen(QWidget):
         layout.addLayout(suggestions)
         layout.addWidget(self.continue_button)
         layout.addWidget(where)
+        layout.addWidget(self.back_link)
         return result
 
     def _suggestion(self, label: str, url: str) -> QPushButton:
@@ -311,9 +315,11 @@ class LoginScreen(QWidget):
 
     # --- steps ---------------------------------------------------------
 
-    def show_step1(self) -> None:
-        """Show the campus address step, with the current address if there is one."""
+    def show_step1(self, address: str = "") -> None:
+        """Show the campus address step with address filled in, and 'Back' if useful."""
         self.stop_waiting()
+        self.address.setText(address)
+        self.back_link.setVisible(self._app.previous_site() is not None)
         self._passport = ""
         self.step2.setVisible(False)
         self.step1.setVisible(True)
@@ -337,8 +343,7 @@ class LoginScreen(QWidget):
 
     def _change(self) -> None:
         """Go back to step 1 to type another address."""
-        self.address.setText(self._app.settings.site_url)
-        self.show_step1()
+        self.show_step1(self._app.settings.site_url)
 
     def _toggle_manual(self) -> None:
         """Show or hide the manual paste fallback."""

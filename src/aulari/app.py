@@ -476,6 +476,20 @@ class CampusApp:
         )
         return result
 
+    def site_has_session(self, site_url: str) -> bool:
+        """Return True if a saved site (active or not) has a stored token.
+
+        Raises: keyring.errors.KeyringError.
+        """
+        result = False
+        if site_url == self.settings.site_url:
+            result = self.is_logged_in()
+        else:
+            other = self._find_other(site_url)
+            if other is not None and other["user_id"] > 0:
+                result = auth.load_token(site_url, other["user_id"]) is not None
+        return result
+
     def start_login(self) -> tuple[str, str]:
         """Return (launch.php URL to open in the browser, passport to keep)."""
         passport = auth.new_passport()

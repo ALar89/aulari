@@ -1,0 +1,152 @@
+"""Sidebar: logo, campus selector, sections, Settings and the account (design.md 15.2).
+
+The selected section is drawn by the system style (a list row), so it looks
+native on each system. Counters ('2' pending submissions) go after the
+section name.
+"""
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from aulari import organizer
+from aulari.app import CampusApp
+from aulari.qt.logo import LogoWidget
+from aulari.texts import text
+
+SIDEBAR_WIDTH = 236
+LOGO_SIZE = 22
+MARGIN = 12
+NAME_POINT_SIZE_STEP = 2
+# Text keys of the main sections, in sidebar order (design.md section 15.2).
+SECTION_KEYS = [
+    "nav_courses",
+    "nav_news",
+    "nav_submissions",
+    "nav_grades",
+    "nav_announcements",
+    "nav_calendar",
+]
+SUBMISSIONS_ROW = SECTION_KEYS.index("nav_submissions")
+SCHEME_SEPARATOR = "://"
+
+
+def campus_name(site_url: str) -> str:
+    """Return how a campus is shown: 'host · year', or only the host if it has no year."""
+    host = site_url.split(SCHEME_SEPARATOR, 1)[-1].split("/", 1)[0]
+    label = organizer.site_label(site_url)
+    result = host if label == host else f"{host} · {label}"
+    return result
+
+
+def section_list(names: list[str]) -> QListWidget:
+    """Return a list with one row per section name, as tall as its rows."""
+    result = QListWidget()
+    result.addItems(names)
+    result.setFrameShape(QListWidget.Shape.NoFrame)
+    result.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    result.setFixedHeight(result.sizeHintForRow(0) * len(names) + 2 * result.frameWidth())
+    return result
+
+
+class Sidebar(QWidget):
+    """The left column of the main window."""
+
+    site_chosen = Signal(str)  # URL of the campus picked in the selector
+    logout_requested = Signal()
+
+    def __init__(self, app: CampusApp, parent: QWidget | None = None) -> None:
+        """Create every part; the campus selector shows the active campus."""
+        super().__init__(parent)
+        self._app = app
+        self.setFixedWidth(SIDEBAR_WIDTH)
+        self.campus = QComboBox()
+        self.campus.setAccessibleName(text("campus_selector_name"))
+        self.sections = section_list([text(key) for key in SECTION_KEYS])
+        self.bottom = section_list([text("nav_settings")])
+        self.account_campus = QLabel()
+        self.account_campus.setEnabled(False)  # secondary text colour
+        self.logout_button = QPushButton(text("logout_button"))
+        self.logout_button.setFlat(True)
+        self.logout_button.clicked.connect(self.logout_requested.emit)
+        self.refresh_campus()
+        self.campus.activated.connect(self._campus_activated)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
+        layout.addLayout(self._brand())
+        layout.addWidget(self.campus)
+        layout.addSpacing(MARGIN)
+        layout.addWidget(self.sections)
+        layout.addStretch(1)
+        layout.addWidget(self.bottom)
+        layout.addWidget(self._separator())
+        layout.addLayout(self._account())
+
+    def _brand(self) -> QHBoxLayout:
+        """Return the logo and the app name."""
+        result = QHBoxLayout()
+        name = QLabel(text("app_title"))
+        font = QFont(name.font())
+        font.setBold(True)
+        font.setPointSize(font.pointSize() + NAME_POINT_SIZE_STEP)
+        name.setFont(font)
+        result.addWidget(LogoWidget(LOGO_SIZE))
+        result.addWidget(name, stretch=1)
+        return result
+
+    def _separator(self) -> QFrame:
+        """Return a thin horizontal line."""
+        result = QFrame()
+        result.setFrameShape(QFrame.Shape.HLine)
+        result.setFrameShadow(QFrame.Shadow.Sunken)
+        return result
+
+    def _account(self) -> QVBoxLayout:
+        """Return 'My account', the campus and the log out button."""
+        result = QVBoxLayout()
+        title = QLabel(text("account_title"))
+        font = QFont(title.font())
+        font.setBold(True)
+        title.setFont(font)
+        result.addWidget(title)
+        result.addWidget(self.account_campus)
+        result.addWidget(self.logout_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        return result
+
+    def refresh_campus(self) -> None:
+        """Fill the campus selector with the saved campuses and select the active one."""
+        self.campus.blockSignals(True)
+        self.campus.clear()
+        for url in self._app.sites():
+            self.campus.addItem(campus_name(url), url)
+        self.campus.setCurrentIndex(self.campus.findData(self._app.settings.site_url))
+        self.campus.blockSignals(False)
+        self.account_campus.setText(campus_name(self._app.settings.site_url))
+
+    def _campus_activated(self, index: int) -> None:
+        """Ask the window to switch to the campus picked by the user."""
+        url = self.campus.itemData(index)
+        if url != self._app.settings.site_url:
+            self.site_chosen.emit(url)
+
+    def set_submissions_count(self, count: int) -> None:
+        """Show the number of pending submissions after 'Submissions' (none for 0)."""
+        label = text("nav_submissions")
+        if count > 0:
+            label = f"{label}  ({count})"
+        self.sections.item(SUBMISSIONS_ROW).setText(label)
+
+    def set_busy(self, busy: bool) -> None:
+        """Lock the campus selector and the log out button while a task runs."""
+        self.campus.setEnabled(not busy)
+        self.logout_button.setEnabled(not busy)

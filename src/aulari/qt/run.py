@@ -1,5 +1,6 @@
 """Start the Qt interface: 'python -m aulari --qt' (Phase 6, decision D12)."""
 
+import functools
 import json
 import sys
 from importlib import resources
@@ -40,9 +41,23 @@ def run_qt() -> None:
     except json.JSONDecodeError:
         QMessageBox.critical(None, text("app_title"), text("error_config_corrupt"))
     if campus is not None:
-        set_language(campus.settings.language or detect_language())
         theme.follow_scheme_changes(qt_app)
         theme.apply_theme(qt_app, campus.settings.theme)
-        window = MainWindow(campus)
-        window.show()
+        windows = []
+        open_window(campus, windows)
         qt_app.exec()
+
+
+def open_window(campus: CampusApp, windows: list[MainWindow]) -> None:
+    """Show a new main window in the saved language and close the previous one.
+
+    A language change builds the window again, because every text is set
+    when a widget is created. windows keeps the open window alive.
+    """
+    set_language(campus.settings.language or detect_language())
+    window = MainWindow(campus)
+    window.restart_requested.connect(functools.partial(open_window, campus, windows))
+    window.show()
+    while windows:
+        windows.pop().close()
+    windows.append(window)

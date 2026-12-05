@@ -20,7 +20,7 @@ from aulari import organizer
 from aulari.app import AppError, CampusApp, CourseChoice, SyncResult
 from aulari.extras import Announcement, CourseGrade
 from aulari.moodle_client import InvalidTokenError
-from aulari.scheduler import ALLOWED_HOURS, SchedulerError
+from aulari.scheduler import ALLOWED_HOURS, SchedulerError, auto_sync_supported
 from aulari.sync import NotOwnerError, Progress
 from aulari.texts import text
 from aulari.ui.messages import error_message
@@ -54,12 +54,6 @@ def open_in_explorer(folder: Path) -> None:
         os.startfile(folder)  # noqa: S606 - opens a folder, never a downloaded file
     else:
         webbrowser.open(folder.as_uri())
-
-
-def auto_sync_supported() -> bool:
-    """Return True if this system has automatic sync (D7): Windows and Linux, not macOS (D14)."""
-    result = sys.platform in ("win32", "linux")
-    return result
 
 
 WRAP_PIXELS = 520

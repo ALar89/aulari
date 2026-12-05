@@ -50,6 +50,12 @@ class SchedulerError(Exception):
     """schtasks.exe or systemctl failed; the message has its output (no secrets in it)."""
 
 
+def auto_sync_supported() -> bool:
+    """Return True if this system has automatic sync (D7): Windows and Linux, not macOS (D14)."""
+    result = sys.platform in ("win32", "linux")
+    return result
+
+
 def run_command(arguments: list[str]) -> subprocess.CompletedProcess:
     """Run a command without a shell and capture its text output."""
     result = subprocess.run(

@@ -712,6 +712,14 @@ class SitesTests(AppTestCase):
         reopened.switch_site(old)
         self.assertEqual(reopened.settings.selected_courses, [5])
 
+    def test_site_has_session(self) -> None:
+        """Only the sites with a stored token have a session, active or not."""
+        old = "https://moodle.example.test/2025-26"
+        self.app.add_site(old)
+        self.assertFalse(self.app.site_has_session(old))
+        self.assertTrue(self.app.site_has_session(SITE))
+        self.assertFalse(self.app.site_has_session("https://other.test/2020-21"))
+
     def test_errors(self) -> None:
         """Duplicates and unknown sites are refused."""
         cases = [

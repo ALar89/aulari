@@ -78,6 +78,10 @@ class FakeLoginApp:
         self.logins = []
         self.redirects = []
 
+    def previous_site(self) -> str | None:
+        """There is no other site to go back to."""
+        return None
+
     def set_site_url(self, site_url: str) -> None:
         """Remember the site, without the trailing slash, as CampusApp does."""
         self.settings.site_url = site_url.strip().rstrip("/")

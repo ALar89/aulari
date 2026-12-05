@@ -4,6 +4,7 @@ They run without a screen ('offscreen' platform) and are skipped if PySide6
 is not installed.
 """
 
+import functools
 import os
 import tempfile
 import threading
@@ -12,7 +13,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from aulari.app import AppError, CourseChoice
 from aulari.config import Settings
+from aulari.moodle_client import InvalidTokenError
 from aulari.tasks import UnexpectedError
 from aulari.texts import text
 
@@ -24,11 +27,14 @@ try:
 
     from aulari.qt import theme
     from aulari.qt.main_window import SECTION_KEYS, MainWindow
+    from aulari.qt.pages import submissions_page
+    from aulari.qt.session import Session, is_expired
     from aulari.qt.worker import Worker
 except ImportError:
     QT_AVAILABLE = False
 
 TIMEOUT_SECONDS = 5.0
+VALUES = (1, 2, 3)  # results of the queued worker tasks
 MIN_CONTRAST = 4.5  # design.md section 15.1: text contrast of at least 4.5:1
 LINEAR_LIMIT = 0.04045  # sRGB channels up to this value are linear (WCAG 2)
 
@@ -265,20 +271,68 @@ class WorkerTests(unittest.TestCase):
         release.set()
         self.assertTrue(process_events_until(lambda: self.done))
 
+    def test_queue_runs_tasks_in_order(self) -> None:
+        """Queued tasks run one after another; busy_changed is sent once each way."""
+        busy = []
+        self.worker.busy_changed.connect(busy.append)
+        for value in VALUES:
+            self.worker.enqueue(functools.partial(int, value), self.done.append, self.errors.append)
+        self.assertTrue(process_events_until(lambda: len(self.done) == len(VALUES)))
+        self.assertEqual(self.done, list(VALUES))
+        self.assertEqual(busy, [True, False])
+        self.assertFalse(self.worker.is_busy())
+
 
 class FakeApp:
     """Stand-in for CampusApp with what the main window uses; it has a session."""
 
     def __init__(self, logged_in: bool = True) -> None:
-        """Start with the default settings and no saved theme."""
+        """Start with the default settings, two courses and no saved theme."""
         self.settings = Settings()
         self.app_dir = Path(tempfile.gettempdir()) / "aulari-tests-not-used"
         self.saved_themes = []
         self.logged_in = logged_in
+        self.courses = [
+            CourseChoice(1, "Algebra", is_new=False, selected=True),
+            CourseChoice(2, "Physics", is_new=False, selected=False),
+        ]
+        self.settings.selected_courses = [1]
 
     def is_logged_in(self) -> bool:
         """Return whether there is a stored session."""
         return self.logged_in
+
+    def site_has_session(self, _site_url: str) -> bool:
+        """Return whether there is a stored session (only one site here)."""
+        return self.logged_in
+
+    def sites(self) -> list[str]:
+        """Return the only saved site."""
+        return [self.settings.site_url]
+
+    def previous_site(self) -> str | None:
+        """There is no other site to go back to."""
+        return None
+
+    def year_folder(self) -> str:
+        """Return the folder of the academic year."""
+        return "2026-27"
+
+    def course_folder(self, _choice: object) -> Path | None:
+        """No course has been synced."""
+        return None
+
+    def list_courses(self) -> list:
+        """Return the two courses."""
+        return list(self.courses)
+
+    def upcoming_deadlines(self, _courses: list) -> list:
+        """There are no deadlines."""
+        return []
+
+    def set_selection(self, course_ids: list[int]) -> None:
+        """Remember the selection as CampusApp would."""
+        self.settings.selected_courses = sorted(course_ids)
 
     def set_theme(self, theme_value: str) -> None:
         """Remember the theme as CampusApp would."""
@@ -314,31 +368,126 @@ class MainWindowTests(unittest.TestCase):
 
     def test_sections_and_pages(self) -> None:
         """Six sections plus Settings, each with its page; the first one is shown."""
-        self.assertEqual(self.window.sections.count(), len(SECTION_KEYS))
-        self.assertEqual(self.window.sections.item(1).text(), text("nav_news"))
-        self.assertEqual(self.window.bottom.item(0).text(), text("nav_settings"))
+        sidebar = self.window.sidebar
+        self.assertEqual(sidebar.sections.count(), len(SECTION_KEYS))
+        self.assertEqual(sidebar.sections.item(1).text(), text("nav_news"))
+        self.assertEqual(sidebar.bottom.item(0).text(), text("nav_settings"))
         self.assertEqual(self.window.pages.count(), len(SECTION_KEYS) + 1)
         self.assertEqual(self.window.pages.currentIndex(), 0)
         self.assertEqual(self.window.pages.currentWidget().title.text(), text("nav_courses"))
 
     def test_only_one_section_is_selected(self) -> None:
         """Choosing Settings clears the main sections, and the other way round."""
-        self.window.bottom.setCurrentRow(0)
+        sidebar = self.window.sidebar
+        sidebar.bottom.setCurrentRow(0)
         self.assertIs(self.window.pages.currentWidget(), self.window.settings_page)
-        self.assertEqual(self.window.sections.currentRow(), -1)
-        self.window.sections.setCurrentRow(5)
+        self.assertEqual(sidebar.sections.currentRow(), -1)
+        sidebar.sections.setCurrentRow(5)
         self.assertEqual(self.window.pages.currentWidget().title.text(), text("nav_calendar"))
-        self.assertEqual(self.window.bottom.currentRow(), -1)
+        self.assertEqual(sidebar.bottom.currentRow(), -1)
 
     def test_theme_selector(self) -> None:
         """Picking a theme applies it and saves it; a save error goes to the status bar."""
-        box = self.window.settings_page.theme_box
-        self.assertEqual(box.currentData(), "")
-        box.setCurrentIndex(box.findData("dark"))
+        buttons = self.window.settings_page.theme_buttons
+        self.assertTrue(buttons[""].isChecked())
+        buttons["dark"].click()
         self.assertEqual(self.app.saved_themes, ["dark"])
+        self.assertTrue(buttons["dark"].isChecked())
         with mock.patch.object(self.app, "set_theme", side_effect=OSError("read-only")):
-            box.setCurrentIndex(box.findData("light"))
+            buttons["light"].click()
         self.assertNotEqual(self.window.statusBar().currentMessage(), "")
+
+    def test_courses_page_saves_the_selection(self) -> None:
+        """The course list shows the courses; ticking one saves the selection."""
+        page = self.window.courses_page
+        self.assertTrue(process_events_until(lambda: len(page._rows) == len(self.app.courses)))
+        self.assertTrue(page._rows[0].check.isChecked())
+        page._rows[1].check.setChecked(True)
+        self.assertEqual(self.app.settings.selected_courses, [1, 2])
+        page._rows[0].check.setChecked(False)
+        self.assertEqual(self.app.settings.selected_courses, [2])
+
+    def test_submissions_count_in_the_sidebar(self) -> None:
+        """The pending count follows 'Submissions'; zero shows nothing."""
+        sidebar = self.window.sidebar
+        self.window.submissions_page.pending_count_changed.emit(3)
+        self.assertEqual(sidebar.sections.item(2).text(), f"{text('nav_submissions')}  (3)")
+        self.window.submissions_page.pending_count_changed.emit(0)
+        self.assertEqual(sidebar.sections.item(2).text(), text("nav_submissions"))
+
+    def test_busy_locks_the_sidebar(self) -> None:
+        """While a task runs the campus selector and log out are disabled."""
+        self.window.worker.busy_changed.emit(True)
+        self.assertFalse(self.window.sidebar.logout_button.isEnabled())
+        self.window.worker.busy_changed.emit(False)
+        self.assertTrue(self.window.sidebar.logout_button.isEnabled())
+
+
+@unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")
+class SessionTests(unittest.TestCase):
+    """The session loads the courses and reports an expired login once per error."""
+
+    def setUp(self) -> None:
+        """Create a session with a fake app and record its signals."""
+        self.app = FakeApp()
+        self.session = Session(self.app, Worker())
+        self.loaded = []
+        self.expired = []
+        self.messages = []
+        self.session.courses_changed.connect(self.loaded.append)
+        self.session.expired.connect(lambda: self.expired.append(True))
+        self.session.message.connect(self.messages.append)
+
+    def test_load_courses_and_selected(self) -> None:
+        """The courses arrive as a signal; selected() keeps the ticked ones."""
+        self.session.load_courses()
+        self.assertTrue(process_events_until(lambda: self.loaded))
+        self.assertEqual(len(self.loaded[0]), 2)
+        self.assertEqual([choice.course_id for choice in self.session.selected()], [1])
+
+    def test_expired_session(self) -> None:
+        """An invalid token asks for the login; other errors only show a message."""
+        self.assertTrue(is_expired(InvalidTokenError("invalidtoken", "Invalid token")))
+        self.assertTrue(is_expired(AppError("error_invalid_token")))
+        self.assertFalse(is_expired(OSError("disk full")))
+        self.session.fail(OSError("disk full"))
+        self.assertEqual(self.expired, [])
+        self.session.fail(AppError("error_invalid_token"))
+        self.assertEqual(self.expired, [True])
+        self.assertEqual(len(self.messages), 2)
+
+
+@unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")
+class SubmissionStatusTests(unittest.TestCase):
+    """'Due in N days' for pending assignments due within a week (design.md 15.5)."""
+
+    NOW = 1_800_000_000.0
+    DAY = submissions_page.SECONDS_PER_DAY
+
+    def row(self, status: str, days: float) -> object:
+        """Return a submission row due in that many days (0 days: no due date)."""
+        duedate = int(self.NOW + days * self.DAY) if days else 0
+        result = mock.Mock(status=status, duedate=duedate)
+        return result
+
+    def test_days_left(self) -> None:
+        """Whole days until the due date; None without one or once it passed."""
+        self.assertEqual(submissions_page.days_left(int(self.NOW + 2.5 * self.DAY), self.NOW), 2)
+        self.assertIsNone(submissions_page.days_left(0, self.NOW))
+        self.assertIsNone(submissions_page.days_left(int(self.NOW - 1), self.NOW))
+
+    def test_status_text(self) -> None:
+        """Only pending rows due within DUE_SOON_DAYS get the gold label."""
+        status_text = submissions_page.status_text
+        self.assertEqual(
+            status_text(self.row("new", 3.5), "x", self.NOW), (text("due_in_days", count=3), True)
+        )
+        self.assertEqual(
+            status_text(self.row("new", 0.5), "x", self.NOW), (text("due_today"), True)
+        )
+        self.assertEqual(status_text(self.row("submitted", 1.5), "x", self.NOW), ("x", False))
+        self.assertEqual(status_text(self.row("new", 30.5), "x", self.NOW), ("x", False))
+        self.assertEqual(status_text(self.row("new", 0), "x", self.NOW), ("x", False))
 
 
 if __name__ == "__main__":
