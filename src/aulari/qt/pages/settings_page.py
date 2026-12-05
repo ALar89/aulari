@@ -37,6 +37,7 @@ from aulari.app import AppError, CampusApp
 from aulari.config import THEMES
 from aulari.qt import theme
 from aulari.qt.pages.base import Page, bold_label, card, note_label
+from aulari.qt.primary_button import ChoiceButton
 from aulari.qt.session import Session
 from aulari.qt.sidebar import campus_name
 from aulari.scheduler import ALLOWED_HOURS, SchedulerError, auto_sync_supported
@@ -347,8 +348,7 @@ class SettingsPage(Page):
         self.theme_buttons: dict[str, QPushButton] = {}
         buttons = QHBoxLayout()
         for value in THEMES:
-            button = QPushButton(text(THEME_KEYS[value]))
-            button.setCheckable(True)
+            button = ChoiceButton(text(THEME_KEYS[value]))
             button.setChecked(value == self._app.settings.theme)
             button.clicked.connect(functools.partial(self._theme_selected, value))
             self.theme_group.addButton(button)

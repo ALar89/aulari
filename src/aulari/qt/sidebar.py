@@ -5,9 +5,10 @@ native on each system. Counters ('2' pending submissions) go after the
 section name.
 """
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QFrame,
     QHBoxLayout,
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from aulari import organizer
 from aulari.app import CampusApp
+from aulari.qt import theme
 from aulari.qt.logo import LogoWidget
 from aulari.texts import text
 
@@ -27,6 +29,10 @@ SIDEBAR_WIDTH = 236
 LOGO_SIZE = 22
 MARGIN = 12
 NAME_POINT_SIZE_STEP = 2
+FUSION = "fusion"
+ROW_PADDING = 6  # pixels around a section name (Fusion only)
+SELECTED_ALPHA_LIGHT = 0.12  # opacity of the accent behind the selected section
+SELECTED_ALPHA_DARK = 0.20
 # Text keys of the main sections, in sidebar order (design.md section 15.2).
 SECTION_KEYS = [
     "nav_courses",
@@ -48,14 +54,52 @@ def campus_name(site_url: str) -> str:
     return result
 
 
-def section_list(names: list[str]) -> QListWidget:
-    """Return a list with one row per section name, as tall as its rows."""
-    result = QListWidget()
-    result.addItems(names)
-    result.setFrameShape(QListWidget.Shape.NoFrame)
-    result.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-    result.setFixedHeight(result.sizeHintForRow(0) * len(names) + 2 * result.frameWidth())
+def section_style(colors: dict[str, str], dark: bool) -> str:
+    """Return the style sheet of the section lists for styles without their own look.
+
+    Fusion draws the rows without padding and the selected one as a full
+    highlight bar; this gives them room and a soft accent background instead.
+    """
+    alpha = SELECTED_ALPHA_DARK if dark else SELECTED_ALPHA_LIGHT
+    accent = QColor(colors["accent"])
+    selected = f"rgba({accent.red()}, {accent.green()}, {accent.blue()}, {alpha})"
+    result = (
+        "QListWidget { background: transparent; border: none; outline: 0; }"
+        f"QListWidget::item {{ padding: {ROW_PADDING}px; border-radius: 6px; }}"
+        f"QListWidget::item:selected {{ background: {selected}; color: {colors['accent']}; }}"
+    )
     return result
+
+
+def needs_section_style() -> bool:
+    """Return True if the style in use is Fusion (Linux), which needs section_style()."""
+    result = QApplication.instance().style().name().lower() == FUSION
+    return result
+
+
+class SectionList(QListWidget):
+    """A list with one row per section name, as tall as its rows."""
+
+    def __init__(self, names: list[str], parent: QWidget | None = None) -> None:
+        """Add the rows and fix the height to fit them."""
+        super().__init__(parent)
+        self.addItems(names)
+        self.setFrameShape(QListWidget.Shape.NoFrame)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._apply_style()
+        self.setFixedHeight(self.sizeHintForRow(0) * len(names) + 2 * self.frameWidth())
+
+    def _apply_style(self) -> None:
+        """Give the rows room and a soft selection when the style draws neither."""
+        if needs_section_style():
+            dark = theme.is_dark(QApplication.instance())
+            self.setStyleSheet(section_style(theme.colors_for(dark), dark))
+
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt method name
+        """Take the colours of the new scheme when the application palette changes."""
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ApplicationPaletteChange:
+            self._apply_style()
 
 
 class Sidebar(QWidget):
@@ -71,8 +115,8 @@ class Sidebar(QWidget):
         self.setFixedWidth(SIDEBAR_WIDTH)
         self.campus = QComboBox()
         self.campus.setAccessibleName(text("campus_selector_name"))
-        self.sections = section_list([text(key) for key in SECTION_KEYS])
-        self.bottom = section_list([text("nav_settings")])
+        self.sections = SectionList([text(key) for key in SECTION_KEYS])
+        self.bottom = SectionList([text("nav_settings")])
         self.account_campus = QLabel()
         self.account_campus.setEnabled(False)  # secondary text colour
         self.logout_button = QPushButton(text("logout_button"))

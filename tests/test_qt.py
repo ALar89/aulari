@@ -28,7 +28,9 @@ try:
     from aulari.qt import theme
     from aulari.qt.main_window import SECTION_KEYS, MainWindow
     from aulari.qt.pages import submissions_page
+    from aulari.qt.primary_button import ChoiceButton
     from aulari.qt.session import Session, is_expired
+    from aulari.qt.sidebar import section_style
     from aulari.qt.worker import Worker
 except ImportError:
     QT_AVAILABLE = False
@@ -149,6 +151,24 @@ class ThemeTests(unittest.TestCase):
         theme.apply_theme(app, "dark")
         expected = theme.colors_for(theme.is_dark(app))["accent"]
         self.assertEqual(app.palette().color(QPalette.ColorRole.Highlight).name().upper(), expected)
+
+    def test_section_style_uses_the_accent(self) -> None:
+        """The selected section gets the accent text on a see-through accent background."""
+        style = section_style(theme.colors_for(dark=False), dark=False)
+        self.assertIn("color: #1F3A8A", style)
+        self.assertIn("rgba(31, 58, 138, 0.12)", style)
+
+    def test_choice_button_is_filled_when_checked(self) -> None:
+        """A checked choice button takes the accent; unchecked, the normal colours again."""
+        button = ChoiceButton("x")
+        role = QPalette.ColorRole.Button
+        accent = theme.colors_for(theme.is_dark(QApplication.instance()))["accent"]
+        button.setChecked(True)
+        self.assertEqual(button.palette().color(role).name().upper(), accent)
+        button.setChecked(False)
+        self.assertEqual(
+            button.palette().color(role), QApplication.instance().palette().color(role)
+        )
 
 
 @unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")
