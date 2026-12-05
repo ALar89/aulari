@@ -20,7 +20,7 @@ from typing import Self
 
 from aulari.organizer import apply_space_style
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 STATE_PRESENT = "present"
 STATE_MISSING = "missing"
 STATE_REMOVED = "removed_in_moodle"
@@ -126,6 +126,17 @@ CREATE TABLE done_assignments (
     site_id       INTEGER NOT NULL REFERENCES sites (id),
     assignment_id INTEGER NOT NULL,
     PRIMARY KEY (site_id, assignment_id)
+);
+""",
+    # Files marked as seen or not seen one by one in the News page; they
+    # override news_seen_at until the next 'Mark all as seen'.
+    7: """
+CREATE TABLE news_marks (
+    site_id INTEGER NOT NULL REFERENCES sites (id),
+    file_id INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    seen    INTEGER NOT NULL,
+    PRIMARY KEY (site_id, file_id, version)
 );
 """,
 }
@@ -580,7 +591,7 @@ class Registry:
         course folder) and downloaded_at.
         """
         rows = self._conn.execute(
-            "SELECT f.course_id, c.alias, v.version, v.relative_path, v.plain_path, "
+            "SELECT f.course_id, c.alias, v.file_id, v.version, v.relative_path, v.plain_path, "
             "v.downloaded_at FROM file_versions AS v JOIN files AS f ON f.id = v.file_id "
             "JOIN courses AS c ON c.site_id = f.site_id AND c.course_id = f.course_id "
             "WHERE f.site_id = ? AND v.downloaded_at >= ? "
@@ -599,9 +610,30 @@ class Registry:
         return result
 
     def mark_news_seen(self, site_id: int) -> None:
-        """Remember that every news item downloaded until now was seen."""
+        """Remember that every news item downloaded until now was seen.
+
+        The marks of single files are dropped: everything is seen now.
+        """
         with self._conn:
             self._conn.execute("UPDATE sites SET news_seen_at = ? WHERE id = ?", (_now(), site_id))
+            self._conn.execute("DELETE FROM news_marks WHERE site_id = ?", (site_id,))
+
+    def news_marks(self, site_id: int) -> dict[tuple[int, int], bool]:
+        """Return {(file id, version): seen} for the files marked one by one."""
+        rows = self._conn.execute(
+            "SELECT file_id, version, seen FROM news_marks WHERE site_id = ?", (site_id,)
+        ).fetchall()
+        result = {(row["file_id"], row["version"]): bool(row["seen"]) for row in rows}
+        return result
+
+    def set_news_marks(self, site_id: int, versions: list[tuple[int, int]], seen: bool) -> None:
+        """Mark file versions as seen or not seen, one by one."""
+        with self._conn:
+            self._conn.executemany(
+                "INSERT INTO news_marks (site_id, file_id, version, seen) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT (site_id, file_id, version) DO UPDATE SET seen = excluded.seen",
+                [(site_id, file_id, version, int(seen)) for file_id, version in versions],
+            )
 
     # --- calendar ------------------------------------------------------
 

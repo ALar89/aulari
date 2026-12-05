@@ -68,7 +68,9 @@ class NewsItem:
     is_new_version: bool
     downloaded_at: datetime  # local time
     folder: Path | None  # folder on disk that holds the file, if it exists
-    seen: bool  # downloaded before 'Mark all as seen'
+    seen: bool  # downloaded before 'Mark all as seen', or marked as seen by hand
+    file_id: int = 0  # registry ids of the version, to mark it on its own
+    version: int = 0
 
 
 @dataclass(frozen=True)
@@ -1113,8 +1115,8 @@ class CampusApp:
 
     # --- news, announcements and calendar (Phase 6.3b) ------------------
 
-    def _news_item(self, row: dict, seen_at: str) -> NewsItem:
-        """Return the NewsItem of a registry row."""
+    def _news_item(self, row: dict, seen_at: str, marks: dict[tuple[int, int], bool]) -> NewsItem:
+        """Return the NewsItem of a registry row; a mark by hand wins over seen_at."""
         parts = row["plain_path"].split("/")
         section = parts[0] if len(parts) > 1 else ""
         name = "/".join(parts[1:]) if len(parts) > 1 else parts[0]
@@ -1130,7 +1132,9 @@ class CampusApp:
             row["version"] > 1,
             datetime.fromisoformat(row["downloaded_at"]).astimezone(LOCAL_TIMEZONE),
             folder,
-            row["downloaded_at"] <= seen_at,
+            marks.get((row["file_id"], row["version"]), row["downloaded_at"] <= seen_at),
+            row["file_id"],
+            row["version"],
         )
         return result
 
@@ -1147,8 +1151,20 @@ class CampusApp:
                 site_id = self._site_id(registry, label)
                 rows = registry.recent_versions(site_id, since, MAX_NEWS_ITEMS)
                 seen_at = registry.news_seen_at(site_id)
-            result = [self._news_item(row, seen_at) for row in rows]
+                marks = registry.news_marks(site_id)
+            result = [self._news_item(row, seen_at, marks) for row in rows]
         return result
+
+    def set_news_seen(self, items: list[NewsItem], seen: bool) -> None:
+        """Mark single news items as seen or not seen (to keep one as a reminder).
+
+        Raises: OSError, RegistryError, sqlite3.Error.
+        """
+        if self.settings.user_id > 0:
+            versions = [(item.file_id, item.version) for item in items]
+            label = organizer.site_label(self.settings.site_url)
+            with Registry(self.app_dir / REGISTRY_NAME) as registry:
+                registry.set_news_marks(self._site_id(registry, label), versions, seen)
 
     def mark_news_seen(self) -> None:
         """Mark every file downloaded until now as seen in the News page.

@@ -732,6 +732,10 @@ class WindowPagesTests(AppTestCase):
         self.assertFalse(item.seen)
         self.app.mark_news_seen()
         self.assertTrue(self.app.recent_news()[0].seen)
+        self.app.set_news_seen(self.app.recent_news(), seen=False)
+        self.assertFalse(self.app.recent_news()[0].seen)
+        self.app.set_news_seen(self.app.recent_news(), seen=True)
+        self.assertTrue(self.app.recent_news()[0].seen)
         FakeClient.content = b"world"
         FakeClient.timemodified = 1790000500
         self.app.run_sync(self.choices)

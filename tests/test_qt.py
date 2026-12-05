@@ -347,6 +347,7 @@ class FakeApp:
             NewsItem("ALG", "01 - Tema 1", "old.pdf", True, now - timedelta(days=10), None, True),
         ]
         self.seen_marks = 0
+        self.single_marks = {}
         self.rows = [
             AnnouncementRow(7, "ALG", "Exam", int(now.timestamp()), "https://x.test/d?d=7"),
             AnnouncementRow(8, "ALG", "Welcome", int(now.timestamp()) - 99, "u", read=True),
@@ -398,11 +399,17 @@ class FakeApp:
         return []
 
     def recent_news(self) -> list:
-        """Return the news items; all are seen after mark_news_seen()."""
-        result = list(self.news)
-        if self.seen_marks:
-            result = [dataclasses.replace(item, seen=True) for item in self.news]
+        """Return the news items; all are seen after mark_news_seen(), then single marks."""
+        result = []
+        for item in self.news:
+            seen = self.single_marks.get(item.name, item.seen or self.seen_marks > 0)
+            result.append(dataclasses.replace(item, seen=seen))
         return result
+
+    def set_news_seen(self, items: list, seen: bool) -> None:
+        """Remember single marks by file name."""
+        for item in items:
+            self.single_marks[item.name] = seen
 
     def mark_news_seen(self) -> None:
         """Count the marks."""
@@ -553,6 +560,20 @@ class MainWindowTests(unittest.TestCase):
         page.mark_seen_button.click()
         self.assertTrue(process_events_until(self.window.sidebar.news_badge.isHidden))
         self.assertEqual(self.app.seen_marks, 1)
+
+    def test_mark_one_news_item_not_seen(self) -> None:
+        """An old file marked as not seen turns bold and lights 'New' again."""
+        self.app.seen_marks = 1
+        self.show_section("nav_news")
+        page = self.window.news_page
+        self.assertTrue(self.window.sidebar.news_badge.isHidden())
+        page.mark_unseen_button.click()
+        self.assertEqual(self.app.single_marks, {})
+        page.tree.topLevelItem(1).child(0).setSelected(True)  # 'old.pdf', ten days ago
+        page.mark_unseen_button.click()
+        self.assertTrue(process_events_until(lambda: self.app.single_marks == {"old.pdf": False}))
+        self.assertTrue(process_events_until(lambda: not self.window.sidebar.news_badge.isHidden()))
+        self.assertTrue(page.tree.topLevelItem(1).child(0).font(0).bold())
 
     def test_announcements_page(self) -> None:
         """Unread ones are counted in the sidebar; opening one marks it as read."""

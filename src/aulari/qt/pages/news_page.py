@@ -3,7 +3,8 @@
 The list comes from the registry (no network), so it is read again every
 time the course list changes: at start and after each sync. What was
 downloaded after the last 'Mark all as seen' is drawn in bold, and the
-sidebar shows 'New' next to the section.
+sidebar shows 'New' next to the section. Single files can be marked as not
+seen (to keep them as a reminder) or as seen.
 """
 
 import functools
@@ -13,6 +14,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QButtonGroup,
     QDialog,
     QHBoxLayout,
@@ -46,6 +48,7 @@ TIME_FORMAT = "%H:%M"
 DIALOG_WIDTH = 640
 DIALOG_HEIGHT = 480
 FOLDER_ROLE = Qt.ItemDataRole.UserRole
+ITEM_ROLE = Qt.ItemDataRole.UserRole + 1  # index of the row in the loaded items
 
 
 def day_group(moment: datetime, today: date) -> str:
@@ -113,6 +116,12 @@ class NewsPage(Page):
             self.filter_buttons[kind] = button
             filters.addWidget(button)
         filters.addStretch(1)
+        self.mark_unseen_button = QPushButton(text("news_mark_unseen"))
+        self.mark_unseen_button.clicked.connect(functools.partial(self._mark_selected, False))
+        self.mark_one_seen_button = QPushButton(text("news_mark_one_seen"))
+        self.mark_one_seen_button.clicked.connect(functools.partial(self._mark_selected, True))
+        filters.addWidget(self.mark_unseen_button)
+        filters.addWidget(self.mark_one_seen_button)
         self.filter_buttons[FILTER_ALL].setChecked(True)
         self.open_folder_button = QPushButton(text("open_folder"))
         self.open_folder_button.clicked.connect(self._open_selected)
@@ -124,6 +133,8 @@ class NewsPage(Page):
             self.actions.addWidget(button)
 
         self.tree = QTreeWidget()
+        # Several files can be marked at once (Ctrl or Shift).
+        self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.tree.setHeaderLabels([text(key) for key in COLUMN_KEYS])
         self.tree.header().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft)
         self.tree.itemDoubleClicked.connect(self._open_item)
@@ -166,7 +177,7 @@ class NewsPage(Page):
         today = datetime.now().astimezone().date()
         groups: dict[str, QTreeWidgetItem] = {}
         self.tree.clear()
-        for item in self._items:
+        for index, item in enumerate(self._items):
             if passes_filter(item, kind):
                 key = day_group(item.downloaded_at, today)
                 if key not in groups:
@@ -182,6 +193,7 @@ class NewsPage(Page):
                     ],
                 )
                 row.setData(0, FOLDER_ROLE, str(item.folder) if item.folder else "")
+                row.setData(0, ITEM_ROLE, index)
                 if not item.seen:
                     self._make_bold(row)
         self.tree.expandAll()
@@ -234,3 +246,13 @@ class NewsPage(Page):
     def _seen_done(self, _value: object) -> None:
         """Main thread: the mark is stored."""
         self.load()
+
+    def _mark_selected(self, seen: bool) -> None:
+        """Mark the selected files as seen (True) or not seen (False), e.g. as a reminder."""
+        rows = [row for row in self.tree.selectedItems() if row.parent() is not None]
+        chosen = [self._items[row.data(0, ITEM_ROLE)] for row in rows]
+        if chosen:
+            task = functools.partial(self._session.app.set_news_seen, chosen, seen)
+            self._session.run(task, self._seen_done)
+        else:
+            self.status_message.emit(text("news_pick_one"))

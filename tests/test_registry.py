@@ -231,6 +231,7 @@ class OriginalNamesMigrationTests(RegistryTestCase):
             conn.execute("DROP TABLE read_discussions")
             conn.execute("ALTER TABLE sites DROP COLUMN news_seen_at")
             conn.execute("DROP TABLE done_assignments")
+            conn.execute("DROP TABLE news_marks")
             conn.execute("PRAGMA user_version = 3")
         conn.close()
         self.registry = Registry(self.db_path)
@@ -259,6 +260,14 @@ class NewsAndReadTests(RegistryTestCase):
         self.assertEqual(self.registry.news_seen_at(self.site), "")
         self.registry.mark_news_seen(self.site)
         self.assertGreater(self.registry.news_seen_at(self.site), "2026")
+
+    def test_news_marks(self) -> None:
+        """Single marks are kept and changed; 'mark all as seen' drops them."""
+        self.registry.set_news_marks(self.site, [(1, 1), (2, 1)], seen=False)
+        self.registry.set_news_marks(self.site, [(2, 1)], seen=True)
+        self.assertEqual(self.registry.news_marks(self.site), {(1, 1): False, (2, 1): True})
+        self.registry.mark_news_seen(self.site)
+        self.assertEqual(self.registry.news_marks(self.site), {})
 
     def test_read_discussions(self) -> None:
         """Only the ids marked as read come back; marking twice is harmless."""
