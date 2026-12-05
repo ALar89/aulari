@@ -28,7 +28,8 @@ QT_AVAILABLE = True
 try:
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QPalette
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QLabel, QMessageBox
 
     from aulari.qt import dialogs, main_window, run, theme
     from aulari.qt.badge import GoldBadge
@@ -773,6 +774,27 @@ class MainWindowTests(unittest.TestCase):
         self.assertTrue(process_events_until(lambda: self.app.exports == 1))
         status = self.window.statusBar()
         self.assertTrue(process_events_until(lambda: status.currentMessage() != ""))
+
+    def test_calendar_day_panel(self) -> None:
+        """Today is chosen at first; a click on another day shows its events in full."""
+        self.show_section("nav_calendar")
+        page = self.window.calendar_page
+        self.assertEqual(page.selected_day, date.today())
+        self.assertEqual(len(page._day_widgets), 2)
+        self.assertIn("P1", page._day_widgets[0].findChildren(QLabel)[1].text())
+        other = date.today() + timedelta(days=1)
+        cells = [cell for cell in page.findChildren(calendar_page.DayCell) if cell.day == other]
+        QTest.mouseClick(cells[0], Qt.MouseButton.LeftButton)
+        self.assertEqual(page.selected_day, other)
+        self.assertEqual(page._day_widgets[0].text(), text("calendar_day_none"))
+
+    def test_campus_link_only_for_web_addresses(self) -> None:
+        """'Open on the campus' only follows http and https links."""
+        entry = CalendarEntry(0, "AL", "P1", calendar_export.KIND_SUBMISSION, "https://x/mod")
+        self.assertIsNotNone(calendar_page.campus_link(entry))
+        unsafe = dataclasses.replace(entry, url="file:///C:/Windows")
+        self.assertIsNone(calendar_page.campus_link(unsafe))
+        self.assertIsNone(calendar_page.campus_link(dataclasses.replace(entry, url="")))
 
     def test_courses_page_saves_the_selection(self) -> None:
         """The course list shows the courses; ticking one saves the selection."""

@@ -3,7 +3,9 @@
 As in the design canvas: a grid of weeks that always starts on Monday,
 with each event as a small label inside its day (submissions on a tint of
 the accent, quizzes outlined in the accent, other events on grey), and on
-the right the kinds to show and 'Export calendar'. Events are fetched the
+the right the events of the chosen day in full (a click on a day or on one
+of its labels chooses it; today at first), the kinds to show and 'Export
+calendar'. Events are fetched the
 first time the page is shown and after every sync, from 30 days ago to a
 year ahead (the same window as calendari.ics).
 """
@@ -12,8 +14,8 @@ import functools
 import math
 from datetime import date, datetime, timedelta
 
-from PySide6.QtCore import QLocale, Qt
-from PySide6.QtGui import QColor, QPalette, QResizeEvent, QShowEvent
+from PySide6.QtCore import QDate, QLocale, Qt, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QMouseEvent, QPalette, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -21,6 +23,8 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QPushButton,
+    QScrollArea,
     QSizePolicy,
     QToolButton,
     QVBoxLayout,
@@ -31,7 +35,7 @@ from aulari import calendar_export
 from aulari.app import CalendarEntry
 from aulari.organizer import to_local_time
 from aulari.qt import theme
-from aulari.qt.pages.base import Page, card, note_label
+from aulari.qt.pages.base import Page, bold_label, card, note_label
 from aulari.qt.primary_button import PrimaryButton
 from aulari.qt.session import Session
 from aulari.texts import current_language, text
@@ -41,6 +45,12 @@ FILTER_KEYS = {
     calendar_export.KIND_QUIZ: "calendar_filter_quiz",
     calendar_export.KIND_OTHER: "calendar_filter_other",
 }
+KIND_KEYS = {
+    calendar_export.KIND_SUBMISSION: "calendar_kind_submission",
+    calendar_export.KIND_QUIZ: "calendar_kind_quiz",
+    calendar_export.KIND_OTHER: "calendar_kind_other",
+}
+WEB_SCHEMES = ("http", "https")  # the only links 'Open on the campus' follows
 DAYS_PER_WEEK = 7
 MAX_CHIPS = 3  # labels shown inside a day; the rest is '+N'
 RIGHT_COLUMN_WIDTH = 248
@@ -100,6 +110,24 @@ def entry_date(entry: CalendarEntry) -> datetime:
     return result
 
 
+def day_title(day: date) -> str:
+    """Return 'Domingo, 6 de diciembre de 2026' in the language of the app."""
+    long_date = QLocale(current_language()).toString(
+        QDate(day.year, day.month, day.day), QLocale.FormatType.LongFormat
+    )
+    result = capitalized(long_date)
+    return result
+
+
+def campus_link(entry: CalendarEntry) -> QUrl | None:
+    """Return the web address of an event's activity, or None if it has no web link."""
+    result = None
+    url = QUrl(entry.url)
+    if entry.url and url.scheme() in WEB_SCHEMES:
+        result = url
+    return result
+
+
 def chip_colors(colors: dict[str, str], dark: bool, text_color: str) -> dict[str, str]:
     """Return the style sheet of each kind of event label (design canvas)."""
     accent = QColor(colors["accent"])
@@ -145,6 +173,23 @@ class ChipLabel(QLabel):
         )
 
 
+class DayCell(QFrame):
+    """One day of the grid; a click on it, or on one of its labels, chooses the day."""
+
+    clicked = Signal(object)  # the date
+
+    def __init__(self, day: date, parent: QWidget | None = None) -> None:
+        """Remember the day of the cell."""
+        super().__init__(parent)
+        self.day = day
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt method name
+        """Tell the page which day was chosen."""
+        super().mousePressEvent(event)
+        self.clicked.emit(self.day)
+
+
 class CalendarPage(Page):
     """Month grid, the kinds to show and the export."""
 
@@ -157,7 +202,9 @@ class CalendarPage(Page):
         today = date.today()
         self._year = today.year
         self._month = today.month
+        self.selected_day = today
         self.chips: list[ChipLabel] = []
+        self._day_widgets: list[QWidget] = []
         self._cells: list[QWidget] = []
         self.set_summary(text("calendar_subtitle"))
 
@@ -196,9 +243,34 @@ class CalendarPage(Page):
         result.clicked.connect(functools.partial(self._move, step))
         return result
 
+    def _build_day_card(self) -> QFrame:
+        """Return the card with the events of the chosen day, which scrolls if they are many."""
+        result, layout = card("")
+        self.day_title = bold_label("")
+        self.day_title.setWordWrap(True)
+        layout.addWidget(self.day_title)
+        layout.addWidget(note_label(text("calendar_day_hint")))
+        entries = QWidget()
+        self.day_layout = QVBoxLayout(entries)
+        self.day_layout.setContentsMargins(0, 0, 0, 0)
+        self.day_layout.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(entries)
+        # The list lies on the card: no background of its own.
+        scroll.viewport().setAutoFillBackground(False)
+        entries.setAutoFillBackground(False)
+        layout.addWidget(scroll, stretch=1)
+        return result
+
     def _build_right_column(self) -> QVBoxLayout:
-        """Return the cards 'Show' (one box per kind) and 'Export'."""
+        """Return the cards 'Day' (the chosen day in full), 'Show' and 'Export'."""
         result = QVBoxLayout()
+        day_card = self._build_day_card()
+        day_card.setFixedWidth(RIGHT_COLUMN_WIDTH)
+        result.addWidget(day_card, stretch=1)
         show_card, show_layout = card(text("calendar_show"))
         self.filter_boxes: dict[str, QCheckBox] = {}
         self.swatches: dict[str, QLabel] = {}
@@ -222,8 +294,9 @@ class CalendarPage(Page):
         for panel in (show_card, export_card):
             panel.setFixedWidth(RIGHT_COLUMN_WIDTH)
             result.addWidget(panel)
-        result.addWidget(note_label(text("calendar_footnote")))
-        result.addStretch(1)
+        footnote = note_label(text("calendar_footnote"))
+        footnote.setFixedWidth(RIGHT_COLUMN_WIDTH)
+        result.addWidget(footnote)
         return result
 
     # --- data ----------------------------------------------------------
@@ -282,12 +355,48 @@ class CalendarPage(Page):
             self.grid.setRowStretch(1 + index // DAYS_PER_WEEK, 1)
         for column in range(DAYS_PER_WEEK):
             self.grid.setColumnStretch(column, 1)
+        self._fill_day(by_day.get(self.selected_day, []), styles)
+
+    def _fill_day(self, entries: list[CalendarEntry], styles: dict[str, str]) -> None:
+        """Show the events of the chosen day with their full name, time and kind."""
+        while self._day_widgets:
+            widget = self._day_widgets.pop()
+            self.day_layout.removeWidget(widget)
+            widget.hide()
+            widget.deleteLater()
+        self.day_title.setText(day_title(self.selected_day))
+        widgets = [self._day_entry(entry, styles[entry.kind]) for entry in entries]
+        if not widgets:
+            widgets = [note_label(text("calendar_day_none"))]
+        for widget in widgets:
+            self.day_layout.insertWidget(self.day_layout.count() - 1, widget)
+            self._day_widgets.append(widget)
+
+    def _day_entry(self, entry: CalendarEntry, style: str) -> QWidget:
+        """Return one event of the chosen day: kind and time, full name, link."""
+        result = QWidget()
+        layout = QVBoxLayout(result)
+        layout.setContentsMargins(0, 6, 0, 6)
+        kind = QLabel(f"{text(KIND_KEYS[entry.kind])} · {entry_date(entry).strftime(TIME_FORMAT)}")
+        kind.setStyleSheet(style)
+        name = QLabel(chip_label(entry))
+        name.setWordWrap(True)
+        name.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(kind, alignment=Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(name)
+        link = campus_link(entry)
+        if link is not None:
+            button = QPushButton(text("calendar_open"))
+            button.clicked.connect(functools.partial(QDesktopServices.openUrl, link))
+            layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignLeft)
+        return result
 
     def _clear_grid(self) -> None:
         """Remove every cell of the grid."""
         while self._cells:
             cell = self._cells.pop()
             self.grid.removeWidget(cell)
+            cell.hide()  # deleted later; hidden now so it is not drawn under the new one
             cell.deleteLater()
         self.chips = []
         index = 0
@@ -301,15 +410,22 @@ class CalendarPage(Page):
         self._cells.append(widget)
 
     def _day_cell(self, day: date, entries: list[CalendarEntry], styles: dict[str, str]) -> QFrame:
-        """Return one day: its number and a label for each of its events."""
+        """Return one day: its number and a label for each of its events.
+
+        The chosen day has an accent frame.
+        """
         in_month = day.month == self._month
         background = "transparent" if in_month else NEUTRAL
-        result = QFrame()
+        border = f"border-top: 1px solid {LINE}; border-right: 1px solid {LINE};"
+        if day == self.selected_day:
+            accent = theme.colors_for(theme.is_dark(QApplication.instance()))["accent"]
+            border = f"border: 2px solid {accent};"
+        result = DayCell(day)
         result.setObjectName("calendarDay")
         result.setStyleSheet(
-            f"QFrame#calendarDay {{ background: {background}; border: none;"
-            f" border-top: 1px solid {LINE}; border-right: 1px solid {LINE}; }}"
+            f"QFrame#calendarDay {{ background: {background}; border: none; {border} }}"
         )
+        result.clicked.connect(self._choose_day)
         layout = QVBoxLayout(result)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(4)
@@ -350,6 +466,13 @@ class CalendarPage(Page):
 
     # --- actions -------------------------------------------------------
 
+    def _choose_day(self, day: object) -> None:
+        """Show the events of a day; a day of another month also shows that month."""
+        self.selected_day = day
+        self._year = day.year
+        self._month = day.month
+        self._fill()
+
     def _move(self, step: int) -> None:
         """Show the previous (-1) or the next (1) month."""
         self._year, self._month = shifted_month(self._year, self._month, step)
@@ -358,6 +481,7 @@ class CalendarPage(Page):
     def _go_today(self) -> None:
         """Show the current month."""
         today = date.today()
+        self.selected_day = today
         self._year = today.year
         self._month = today.month
         self._fill()

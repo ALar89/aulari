@@ -81,6 +81,7 @@ class CalendarEntry:
     course_alias: str
     name: str
     kind: str  # calendar_export.KIND_SUBMISSION, KIND_QUIZ or KIND_OTHER
+    url: str = ""  # the activity on the campus, '' if the event has none
 
 
 @dataclass(frozen=True)
@@ -1250,6 +1251,7 @@ class CampusApp:
                     aliases.get(event.course_id, ""),
                     event.name,
                     calendar_export.event_kind(event),
+                    event.url,
                 )
                 for event in sorted(events, key=_event_start)
             ]

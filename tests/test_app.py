@@ -144,6 +144,7 @@ class FakeClient:
                         "courseid": 1072,
                         "timestart": 1790000000,
                         "modulename": "assign",
+                        "url": SITE + "/mod/assign/view.php?id=5",
                     }
                 ]
             },
@@ -770,6 +771,7 @@ class WindowPagesTests(AppTestCase):
         self.assertEqual(
             [(e.course_alias, e.name, e.kind) for e in entries], [("SO", "Entrega", "submission")]
         )
+        self.assertEqual(entries[0].url, SITE + "/mod/assign/view.php?id=5")
         with self.assertRaises(AppError) as context:
             self.app.export_calendar_now()
         self.assertEqual(context.exception.key, "error_calendar_no_courses")
