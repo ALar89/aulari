@@ -149,11 +149,13 @@ class OtherSpaceTests(unittest.TestCase):
             "VIU la UAB [MO86153]",
             "Consell d'Estudiants - Informació [MO90892]",
             "Coordinació dels Graus d'Enginyeria de Telecomunicació [MO88429]",
+            "Eines de suport de l'estudiant de 1r (25-26) [MO99999]",
         ]
         subjects = [
             "Informació i Seguretat [MO91343]",
             "Xarxes [MO86254]",
             "Sistemes Operatius - Grau Enginyeria Informàtica 26-27 [MO86824]",
+            "Sistemes de suport a la decisió [MO99998]",
         ]
         for name in others:
             self.assertTrue(organizer.looks_like_other_space(name), name)

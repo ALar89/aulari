@@ -212,17 +212,24 @@ OTHER_SPACE_WORDS = frozenset(
         "delegacion",
     }
 )
+# Phrases that suggest it too, whose words alone would also match subjects
+# ('Sistemes de suport a la decisió' is a subject).
+OTHER_SPACE_PHRASES = ("eines de suport", "herramientas de apoyo", "support tools")
 _WORDS = re.compile(r"\w+")
 
 
 def looks_like_other_space(fullname: str) -> bool:
-    """Return True if a course name has a word of OTHER_SPACE_WORDS (proposal of D13).
+    """Return True if a course name has a word of OTHER_SPACE_WORDS or a phrase
+    of OTHER_SPACE_PHRASES (proposal of D13).
 
-    Words are compared without accents and case: 'Espai de coordinació del Grau'
-    and 'VIU la UAB' are other spaces; 'Xarxes' is a subject.
+    Words are compared without accents and case: 'Espai de coordinació del Grau',
+    'VIU la UAB' and 'Eines de suport de l'estudiant' are other spaces;
+    'Xarxes' is a subject.
     """
-    words = {word.casefold() for word in _WORDS.findall(_strip_accents(fullname))}
-    result = bool(words & OTHER_SPACE_WORDS)
+    words = [word.casefold() for word in _WORDS.findall(_strip_accents(fullname))]
+    joined = f" {' '.join(words)} "
+    phrases = [phrase for phrase in OTHER_SPACE_PHRASES if f" {phrase} " in joined]
+    result = bool(set(words) & OTHER_SPACE_WORDS) or bool(phrases)
     return result
 
 
