@@ -230,6 +230,7 @@ class OriginalNamesMigrationTests(RegistryTestCase):
             conn.execute("ALTER TABLE file_versions DROP COLUMN plain_path")
             conn.execute("DROP TABLE read_discussions")
             conn.execute("ALTER TABLE sites DROP COLUMN news_seen_at")
+            conn.execute("DROP TABLE done_assignments")
             conn.execute("PRAGMA user_version = 3")
         conn.close()
         self.registry = Registry(self.db_path)
@@ -264,6 +265,18 @@ class NewsAndReadTests(RegistryTestCase):
         self.registry.mark_discussions_read(self.site, [5, 6])
         self.registry.mark_discussions_read(self.site, [6])
         self.assertEqual(self.registry.read_discussions(self.site, [5, 6, 7]), {5, 6})
+
+
+class DoneAssignmentsTests(RegistryTestCase):
+    """Assignments marked as done in Aulari (only their ids)."""
+
+    def test_mark_and_unmark(self) -> None:
+        """Marking twice is harmless; unmarking removes only those ids."""
+        self.registry.set_assignments_done(self.site, [6118, 6119], done=True)
+        self.registry.set_assignments_done(self.site, [6118], done=True)
+        self.assertEqual(self.registry.done_assignments(self.site), {6118, 6119})
+        self.registry.set_assignments_done(self.site, [6119], done=False)
+        self.assertEqual(self.registry.done_assignments(self.site), {6118})
 
 
 class FolderTests(RegistryTestCase):

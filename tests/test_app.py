@@ -678,6 +678,15 @@ class ExtrasTests(AppTestCase):
         )
         self.assertTrue(row.has_comments)
 
+    def test_submission_marked_done(self) -> None:
+        """A row knows its assignment; marking it done is kept until unmarked."""
+        row = self.app.submissions(self.choices)[0]
+        self.assertEqual((row.assignment_id, row.done), (6118, False))
+        self.app.set_submissions_done([6118], done=True)
+        self.assertTrue(self.app.submissions(self.choices)[0].done)
+        self.app.set_submissions_done([6118], done=False)
+        self.assertFalse(self.app.submissions(self.choices)[0].done)
+
     def test_grades(self) -> None:
         """Course grades use course names; empty grades become a dash."""
         grades = {grade.course_id: grade for grade in self.app.course_grades(self.choices)}

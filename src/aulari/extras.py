@@ -49,6 +49,8 @@ class SubmissionRow:
     status: str
     grade: str
     has_comments: bool
+    assignment_id: int = 0
+    done: bool = False  # marked as done in Aulari only; Moodle never hears of it
 
 
 @dataclass(frozen=True)
@@ -203,6 +205,7 @@ def _submission_row(client: MoodleClient, alias: str, assignment: dict) -> Submi
         status,
         grade,
         has_comments,
+        int(assignment["id"]),
     )
     return result
 

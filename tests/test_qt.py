@@ -18,7 +18,7 @@ from unittest import mock
 from aulari import calendar_export
 from aulari.app import AppError, CalendarEntry, CourseChoice, NewsItem
 from aulari.config import Settings
-from aulari.extras import AnnouncementRow
+from aulari.extras import AnnouncementRow, SubmissionRow
 from aulari.moodle_client import InvalidTokenError
 from aulari.tasks import UnexpectedError
 from aulari.texts import text
@@ -357,6 +357,12 @@ class FakeApp:
             CalendarEntry(int(now.timestamp()), "ALG", "Quiz 1", calendar_export.KIND_QUIZ),
         ]
         self.exports = 0
+        self.tasks = [
+            SubmissionRow("ALG", "P1", int(now.timestamp()) + 3600, "new", "—", False, 51),
+            SubmissionRow("ALG", "P2", 0, "new", "—", False, 52),
+            SubmissionRow("ALG", "P0", 0, "submitted", "8", False, 50),
+        ]
+        self.done_marks = set()
         self.settings.selected_courses = [1]
 
     def is_logged_in(self) -> bool:
@@ -418,6 +424,20 @@ class FakeApp:
     def mark_announcements_read(self, ids: list[int]) -> None:
         """Remember the ids."""
         self.read_marks.extend(ids)
+
+    def submissions(self, _courses: list) -> list:
+        """Return the assignments with the done marks applied."""
+        result = []
+        for row in self.tasks:
+            result.append(dataclasses.replace(row, done=row.assignment_id in self.done_marks))
+        return result
+
+    def set_submissions_done(self, ids: list[int], done: bool) -> None:
+        """Add or remove done marks."""
+        if done:
+            self.done_marks.update(ids)
+        else:
+            self.done_marks.difference_update(ids)
 
     def calendar_entries(self, _courses: list) -> list:
         """Return the calendar entries."""
@@ -565,6 +585,27 @@ class MainWindowTests(unittest.TestCase):
         row = SECTION_KEYS.index("nav_announcements")
         self.assertEqual(self.window.sidebar.sections.item(row).text(), text("nav_announcements"))
 
+    def test_mark_submissions_done(self) -> None:
+        """Marked rows leave 'Pending' and the sidebar count; unmarking brings them back."""
+        self.show_section("nav_submissions")
+        page = self.window.submissions_page
+        row = SECTION_KEYS.index("nav_submissions")
+        self.assertEqual(page.table.rowCount(), 2)
+        self.assertTrue(self.window.sidebar.sections.item(row).text().endswith("(2)"))
+        page.mark_done_button.click()
+        self.assertEqual(self.app.done_marks, set())
+        page.table.selectRow(0)
+        page.mark_done_button.click()
+        self.assertTrue(process_events_until(lambda: self.app.done_marks == {51}))
+        self.assertEqual(page.table.rowCount(), 1)
+        self.assertTrue(self.window.sidebar.sections.item(row).text().endswith("(1)"))
+        page.all_button.click()
+        labels = [page.table.item(index, 3).text() for index in range(page.table.rowCount())]
+        self.assertIn(text("submission_done_local"), labels)
+        page.table.selectRow(labels.index(text("submission_done_local")))
+        page.unmark_button.click()
+        self.assertTrue(process_events_until(lambda: self.app.done_marks == set()))
+
     def test_calendar_page(self) -> None:
         """Today's events are labels in the grid; a kind can be hidden; other months are empty."""
         self.show_section("nav_calendar")
@@ -654,7 +695,7 @@ class SubmissionStatusTests(unittest.TestCase):
     def row(self, status: str, days: float) -> object:
         """Return a submission row due in that many days (0 days: no due date)."""
         duedate = int(self.NOW + days * self.DAY) if days else 0
-        result = mock.Mock(status=status, duedate=duedate)
+        result = mock.Mock(status=status, duedate=duedate, done=False)
         return result
 
     def test_days_left(self) -> None:
@@ -672,9 +713,15 @@ class SubmissionStatusTests(unittest.TestCase):
         self.assertEqual(
             status_text(self.row("new", 0.5), "x", self.NOW), (text("due_today"), True)
         )
+        self.assertEqual(
+            status_text(self.row("new", 1.5), "x", self.NOW), (text("due_tomorrow"), True)
+        )
         self.assertEqual(status_text(self.row("submitted", 1.5), "x", self.NOW), ("x", False))
         self.assertEqual(status_text(self.row("new", 30.5), "x", self.NOW), ("x", False))
         self.assertEqual(status_text(self.row("new", 0), "x", self.NOW), ("x", False))
+        done = mock.Mock(status="new", duedate=int(self.NOW + self.DAY), done=True)
+        self.assertEqual(status_text(done, "x", self.NOW), (text("submission_done_local"), False))
+        self.assertFalse(submissions_page.is_pending(done))
 
 
 @unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")

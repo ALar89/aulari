@@ -2,17 +2,22 @@
 
 The list is fetched the first time the page is shown and after every sync,
 not at start: it needs one request per assignment. 'Due in N days' is drawn
-in gold for pending assignments due within DUE_SOON_DAYS.
+in gold for pending assignments due within DUE_SOON_DAYS. The user can mark
+assignments as done (handed in outside the campus, or not needed): the mark
+is kept in Aulari only, Moodle never hears of it.
 """
 
+import dataclasses
 import functools
 import time
 
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QBrush, QColor, QShowEvent
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QButtonGroup,
+    QHBoxLayout,
     QPushButton,
     QTableWidgetItem,
     QWidget,
@@ -21,6 +26,7 @@ from PySide6.QtWidgets import (
 from aulari.extras import SubmissionRow
 from aulari.qt import theme
 from aulari.qt.pages.base import Page, fit_columns, note_label, read_only_table
+from aulari.qt.primary_button import ChoiceButton
 from aulari.qt.session import Session
 from aulari.texts import text
 from aulari.ui.summary import submission_rows
@@ -33,8 +39,8 @@ STATUS_COLUMN = COLUMN_KEYS.index("column_status")
 
 
 def is_pending(row: SubmissionRow) -> bool:
-    """Return True if the assignment has not been submitted yet."""
-    result = row.status != SUBMITTED
+    """Return True if the assignment is neither submitted nor marked as done."""
+    result = row.status != SUBMITTED and not row.done
     return result
 
 
@@ -48,10 +54,14 @@ def days_left(duedate: int, now: float) -> int | None:
 
 def status_text(row: SubmissionRow, status: str, now: float) -> tuple[str, bool]:
     """Return the state to show and whether it is due soon (drawn in gold)."""
-    result = (status, False)
+    result = (text("submission_done_local"), False) if row.done else (status, False)
     left = days_left(row.duedate, now)
     if is_pending(row) and left is not None and left <= DUE_SOON_DAYS:
-        label = text("due_today") if left == 0 else text("due_in_days", count=left)
+        label = text("due_in_days", count=left)
+        if left == 0:
+            label = text("due_today")
+        elif left == 1:
+            label = text("due_tomorrow")
         result = (label, True)
     return result
 
@@ -66,21 +76,33 @@ class SubmissionsPage(Page):
         super().__init__(text("nav_submissions"), parent)
         self._session = session
         self._rows: list[SubmissionRow] = []
+        self._shown: list[SubmissionRow] = []
         self._loaded = False
-        self.pending_button = QPushButton(text("submissions_pending"))
-        self.all_button = QPushButton(text("submissions_all"))
+        self.pending_button = ChoiceButton(text("submissions_pending"))
+        self.all_button = ChoiceButton(text("submissions_all"))
         self.filter = QButtonGroup(self)
+        filters = QHBoxLayout()
         for button in (self.pending_button, self.all_button):
-            button.setCheckable(True)
             self.filter.addButton(button)
-            self.actions.addWidget(button)
+            filters.addWidget(button)
+        filters.addStretch(1)
         self.pending_button.setChecked(True)
         self.filter.buttonClicked.connect(self._fill)
+        self.mark_done_button = QPushButton(text("submissions_mark_done"))
+        self.mark_done_button.clicked.connect(functools.partial(self._mark_selected, True))
+        self.unmark_button = QPushButton(text("submissions_unmark_done"))
+        self.unmark_button.clicked.connect(functools.partial(self._mark_selected, False))
+        self.actions.addWidget(self.mark_done_button)
+        self.actions.addWidget(self.unmark_button)
 
         self.table = read_only_table([text(key) for key in COLUMN_KEYS])
+        # Several rows can be marked at once (Ctrl or Shift).
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.note = note_label(text("loading"))
+        self.body.addLayout(filters)
         self.body.addWidget(self.note)
         self.body.addWidget(self.table, stretch=1)
+        self.body.addWidget(note_label(text("submissions_footnote")))
         session.sync_finished.connect(self._invalidate)
         session.courses_changed.connect(self._invalidate)
 
@@ -105,18 +127,19 @@ class SubmissionsPage(Page):
         self._session.run(task, self._loaded_rows)
 
     def _loaded_rows(self, rows: object) -> None:
-        """Main thread: keep the rows, show them and report the pending count."""
+        """Main thread: keep the rows and show them."""
         self._rows = list(rows)
+        self._fill()
+
+    def _fill(self) -> None:
+        """Show the rows that pass the filter and report the pending count."""
         pending = [row for row in self._rows if is_pending(row)]
         done = len(self._rows) - len(pending)
         self.set_summary(text("submissions_subtitle", pending=len(pending), done=done))
         self.pending_count_changed.emit(len(pending))
-        self._fill()
-
-    def _fill(self) -> None:
-        """Show the rows that pass the filter."""
         only_pending = self.pending_button.isChecked()
         shown = [row for row in self._rows if is_pending(row) or not only_pending]
+        self._shown = shown
         cells = submission_rows(shown)
         now = time.time()
         colors = theme.colors_for(theme.is_dark(QApplication.instance()))
@@ -134,3 +157,24 @@ class SubmissionsPage(Page):
         self.note.setText(text("no_rows"))
         self.note.setVisible(not shown)
         fit_columns(self.table)
+
+    def _mark_selected(self, done: bool) -> None:
+        """Mark the selected assignments as done (True) or remove the mark (False)."""
+        indexes = self.table.selectionModel().selectedRows()
+        chosen = {self._shown[index.row()].assignment_id for index in indexes}
+        if chosen:
+            task = functools.partial(self._session.app.set_submissions_done, sorted(chosen), done)
+            self._session.run(task, self._marked)
+            updated = []
+            for row in self._rows:
+                kept = row
+                if row.assignment_id in chosen:
+                    kept = dataclasses.replace(row, done=done)
+                updated.append(kept)
+            self._rows = updated
+            self._fill()
+        else:
+            self.status_message.emit(text("submissions_pick_one"))
+
+    def _marked(self, _value: object) -> None:
+        """Main thread: the mark is stored (the table already shows it)."""

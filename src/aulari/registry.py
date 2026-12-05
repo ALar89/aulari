@@ -20,7 +20,7 @@ from typing import Self
 
 from aulari.organizer import apply_space_style
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 STATE_PRESENT = "present"
 STATE_MISSING = "missing"
 STATE_REMOVED = "removed_in_moodle"
@@ -118,6 +118,15 @@ CREATE TABLE read_discussions (
     PRIMARY KEY (site_id, discussion_id)
 );
 ALTER TABLE sites ADD COLUMN news_seen_at TEXT NOT NULL DEFAULT '';
+""",
+    # Assignments the user marked as done in Aulari (handed in outside the
+    # campus, or not needed). Only their ids; nothing is sent to Moodle.
+    6: """
+CREATE TABLE done_assignments (
+    site_id       INTEGER NOT NULL REFERENCES sites (id),
+    assignment_id INTEGER NOT NULL,
+    PRIMARY KEY (site_id, assignment_id)
+);
 """,
 }
 
@@ -676,3 +685,28 @@ class Registry:
                 "ON CONFLICT (site_id, discussion_id) DO NOTHING",
                 [(site_id, discussion_id) for discussion_id in discussion_ids],
             )
+
+    # --- assignments marked as done ------------------------------------
+
+    def done_assignments(self, site_id: int) -> set[int]:
+        """Return the ids of the assignments marked as done in Aulari."""
+        rows = self._conn.execute(
+            "SELECT assignment_id FROM done_assignments WHERE site_id = ?", (site_id,)
+        ).fetchall()
+        result = {row["assignment_id"] for row in rows}
+        return result
+
+    def set_assignments_done(self, site_id: int, assignment_ids: list[int], done: bool) -> None:
+        """Mark assignments as done, or remove the mark."""
+        pairs = [(site_id, assignment_id) for assignment_id in assignment_ids]
+        with self._conn:
+            if done:
+                self._conn.executemany(
+                    "INSERT INTO done_assignments (site_id, assignment_id) VALUES (?, ?) "
+                    "ON CONFLICT (site_id, assignment_id) DO NOTHING",
+                    pairs,
+                )
+            else:
+                self._conn.executemany(
+                    "DELETE FROM done_assignments WHERE site_id = ? AND assignment_id = ?", pairs
+                )

@@ -1069,12 +1069,28 @@ class CampusApp:
     def submissions(self, courses: list[CourseChoice]) -> list[extras.SubmissionRow]:
         """Return the submission state of every assignment of the selected courses.
 
-        Raises: AppError, MoodleError, requests.RequestException.
+        Each row also says whether the user marked it as done in Aulari.
+
+        Raises: AppError, MoodleError, requests.RequestException, OSError,
+        RegistryError, sqlite3.Error.
         """
         aliases = self._aliases_for(courses, selected_only=True)
         with self._client_factory(self.settings.site_url, self._token()) as client:
-            result = extras.submissions(client, aliases)
+            rows = extras.submissions(client, aliases)
+        label = organizer.site_label(self.settings.site_url)
+        with Registry(self.app_dir / REGISTRY_NAME) as registry:
+            done = registry.done_assignments(self._site_id(registry, label))
+        result = [dataclasses.replace(row, done=row.assignment_id in done) for row in rows]
         return result
+
+    def set_submissions_done(self, assignment_ids: list[int], done: bool) -> None:
+        """Mark assignments as done in Aulari, or remove the mark (nothing goes to Moodle).
+
+        Raises: OSError, RegistryError, sqlite3.Error.
+        """
+        label = organizer.site_label(self.settings.site_url)
+        with Registry(self.app_dir / REGISTRY_NAME) as registry:
+            registry.set_assignments_done(self._site_id(registry, label), assignment_ids, done)
 
     def course_grades(self, courses: list[CourseChoice]) -> list[extras.CourseGrade]:
         """Return the overall grade of each course (all enrolled courses, RF18).
