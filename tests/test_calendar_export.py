@@ -9,7 +9,7 @@ from pathlib import Path
 import aulari
 from aulari import calendar_export
 from aulari.calendar_export import CalendarEvent, CalendarRequest, IcsOptions
-from aulari.registry import Registry
+from aulari.registry import SCHEMA_VERSION, Registry
 
 NOW = datetime(2026, 11, 6, 18, 0, tzinfo=UTC)
 DUE = int(datetime(2026, 11, 9, 22, 59, tzinfo=UTC).timestamp())
@@ -76,6 +76,25 @@ class EventConversionTests(unittest.TestCase):
         event = calendar_export.event_from_moodle(data)
         self.assertEqual((event.event_id, event.course_id, event.timeduration), (9, 153, 0))
         self.assertEqual((event.description, event.url), ("", ""))
+        self.assertEqual(calendar_export.event_kind(event), calendar_export.KIND_OTHER)
+
+    def test_event_kinds(self) -> None:
+        """Assignments are submissions, quizzes are quizzes; the rest is other."""
+        for module, kind in (
+            ("assign", calendar_export.KIND_SUBMISSION),
+            ("quiz", calendar_export.KIND_QUIZ),
+            ("forum", calendar_export.KIND_OTHER),
+        ):
+            data = {
+                "id": 9,
+                "name": "x",
+                "timestart": DUE,
+                "modulename": module,
+                "eventtype": "due",
+            }
+            event = calendar_export.event_from_moodle(data)
+            self.assertEqual(calendar_export.event_kind(event), kind)
+            self.assertEqual(event.eventtype, "due")
 
 
 class BuildIcsTests(unittest.TestCase):
@@ -213,6 +232,8 @@ class MigrationTests(unittest.TestCase):
                 conn.execute("DROP TABLE calendar_events")
                 conn.execute("DROP TABLE checked_forums")
                 conn.execute("DROP TABLE seen_discussions")
+                conn.execute("DROP TABLE read_discussions")
+                conn.execute("ALTER TABLE sites DROP COLUMN news_seen_at")
                 conn.execute("ALTER TABLE sections DROP COLUMN plain_name")
                 conn.execute("ALTER TABLE file_versions DROP COLUMN plain_path")
                 conn.execute("PRAGMA user_version = 1")
@@ -225,7 +246,7 @@ class MigrationTests(unittest.TestCase):
             conn = sqlite3.connect(path)
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             conn.close()
-            self.assertEqual(version, 4)
+            self.assertEqual(version, SCHEMA_VERSION)
 
 
 if __name__ == "__main__":

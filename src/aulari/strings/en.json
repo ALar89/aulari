@@ -36,6 +36,7 @@
   "error_locked": "A sync is already running in this folder. If not, delete the file {path}.",
   "error_not_owner": "This folder is synced by another computer ({host}). Do you want this computer to take over?",
   "error_no_destination": "Choose a destination folder first.",
+  "error_calendar_no_courses": "Sync a selected course first to export its calendar.",
   "error_network": "Could not connect to the campus ({error}). Check your connection and try again.",
   "take_over_button": "Take over",
   "login_site_label": "Campus address",

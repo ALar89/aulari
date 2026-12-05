@@ -36,6 +36,7 @@
   "error_locked": "Ja hi ha una sincronització en marxa en aquesta carpeta. Si no és així, esborra el fitxer {path}.",
   "error_not_owner": "Aquesta carpeta la sincronitza un altre equip ({host}). Vols que aquest equip en prengui el relleu?",
   "error_no_destination": "Tria primer una carpeta de destinació.",
+  "error_calendar_no_courses": "Sincronitza primer alguna assignatura seleccionada per exportar-ne el calendari.",
   "error_network": "No s'ha pogut connectar amb el campus ({error}). Comprova la connexió i torna-ho a provar.",
   "take_over_button": "Pren el relleu",
   "login_site_label": "Adreça del campus",

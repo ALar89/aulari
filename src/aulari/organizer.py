@@ -175,6 +175,25 @@ def clean_course_name(fullname: str) -> str:
     return result
 
 
+def course_code(fullname: str) -> str:
+    """Return the course code in brackets of a name ('Xarxes [MO86254]' -> 'MO86254'), or ''.
+
+    e-aules gives no code field: shortname and fullname are equal and both
+    carry the code (design.md section 10). Other campuses may have none.
+    """
+    result = ""
+    match = _COURSE_CODE.search(fullname)
+    if match is not None:
+        result = match.group(0).strip("[]")
+    return result
+
+
+def name_without_code(fullname: str) -> str:
+    """Return the course name without its code in brackets, for display."""
+    result = " ".join(_COURSE_CODE.sub(" ", fullname).split())
+    return result
+
+
 def _significant_words(name: str) -> list[str]:
     """Return the words of name without elided articles and stop words."""
     words = []

@@ -228,12 +228,42 @@ class OriginalNamesMigrationTests(RegistryTestCase):
         with conn:
             conn.execute("ALTER TABLE sections DROP COLUMN plain_name")
             conn.execute("ALTER TABLE file_versions DROP COLUMN plain_path")
+            conn.execute("DROP TABLE read_discussions")
+            conn.execute("ALTER TABLE sites DROP COLUMN news_seen_at")
             conn.execute("PRAGMA user_version = 3")
         conn.close()
         self.registry = Registry(self.db_path)
         self.assertEqual(self.registry.section_folder(self.site, COURSE, 900, "x"), "03 - Tema 3")
         latest = self.registry.latest_version(self.site, KEY)
         self.assertEqual(latest["plain_path"], "03 - Tema 3/Tema 1.pdf")
+
+
+class NewsAndReadTests(RegistryTestCase):
+    """recent_versions(), news_seen_at() and read discussions (Phase 6.3b)."""
+
+    def test_recent_versions(self) -> None:
+        """Every version since the moment, newest first, with the course alias."""
+        self.registry.record_download(self.site, COURSE, KEY, version("2026-27/SO/00 - G/a.pdf"))
+        self.registry.record_download(
+            self.site, COURSE, KEY, version("2026-27/SO/00 - G/a.pdf", sha256="bb")
+        )
+        rows = self.registry.recent_versions(self.site, "2000-01-01", 10)
+        self.assertEqual([row["version"] for row in rows], [2, 1])
+        self.assertEqual((rows[0]["alias"], rows[0]["plain_path"]), ("SO", "00 - G/a.pdf"))
+        self.assertEqual(self.registry.recent_versions(self.site, "2999-01-01", 10), [])
+        self.assertEqual(len(self.registry.recent_versions(self.site, "2000-01-01", 1)), 1)
+
+    def test_news_seen(self) -> None:
+        """Never seen gives ''; marking stores the current moment."""
+        self.assertEqual(self.registry.news_seen_at(self.site), "")
+        self.registry.mark_news_seen(self.site)
+        self.assertGreater(self.registry.news_seen_at(self.site), "2026")
+
+    def test_read_discussions(self) -> None:
+        """Only the ids marked as read come back; marking twice is harmless."""
+        self.registry.mark_discussions_read(self.site, [5, 6])
+        self.registry.mark_discussions_read(self.site, [6])
+        self.assertEqual(self.registry.read_discussions(self.site, [5, 6, 7]), {5, 6})
 
 
 class FolderTests(RegistryTestCase):

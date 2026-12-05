@@ -137,7 +137,15 @@ class FakeClient:
                 ]
             },
             "core_calendar_get_calendar_events": {
-                "events": [{"id": 9, "name": "Entrega", "courseid": 1072, "timestart": 1790000000}]
+                "events": [
+                    {
+                        "id": 9,
+                        "name": "Entrega",
+                        "courseid": 1072,
+                        "timestart": 1790000000,
+                        "modulename": "assign",
+                    }
+                ]
             },
         }
         return answers[function]
@@ -681,6 +689,69 @@ class ExtrasTests(AppTestCase):
             (items[0].name, items[0].grade, items[0].percentage), ("P1", "8,50", "85,00 %")
         )
         self.assertEqual((items[1].name, items[1].grade), ("course", "—"))
+
+
+class WindowPagesTests(AppTestCase):
+    """News, announcements, calendar and course codes for the Qt pages (Phase 6.3b)."""
+
+    def setUp(self) -> None:
+        """Log in, select SO and set a destination."""
+        super().setUp()
+        FakeClient.discussions = [discussion(1, "Benvinguda", 100), discussion(2, "Examen", 200)]
+        self.log_in()
+        self.choices = self.app.list_courses()
+        self.app.set_selection([1072])
+        self.app.set_destination(self.destination)
+
+    def test_course_codes(self) -> None:
+        """Each course carries the code of its name."""
+        self.assertEqual(
+            [choice.code for choice in self.choices], ["MO86824", "MO86223", "MO86153"]
+        )
+
+    def test_news(self) -> None:
+        """A sync adds a news item; 'mark all as seen' marks it; a new version is flagged."""
+        self.assertEqual(self.app.recent_news(), [])
+        self.app.run_sync(self.choices)
+        items = self.app.recent_news()
+        self.assertEqual(len(items), 1)
+        item = items[0]
+        self.assertEqual(
+            (item.course_alias, item.name, item.is_new_version), ("SO", "guia.pdf", False)
+        )
+        self.assertTrue(item.folder.is_dir())
+        self.assertFalse(item.seen)
+        self.app.mark_news_seen()
+        self.assertTrue(self.app.recent_news()[0].seen)
+        FakeClient.content = b"world"
+        FakeClient.timemodified = 1790000500
+        self.app.run_sync(self.choices)
+        self.assertTrue(self.app.recent_news()[0].is_new_version)
+
+    def test_announcements(self) -> None:
+        """Rows have subject, course and address but no text; read flags are kept."""
+        rows = self.app.announcements(self.choices)
+        self.assertEqual(
+            [(row.subject, row.read) for row in rows], [("Examen", False), ("Benvinguda", False)]
+        )
+        self.assertEqual(rows[0].url, SITE + "/mod/forum/discuss.php?d=2")
+        self.assertFalse(hasattr(rows[0], "message"))
+        self.app.mark_announcements_read([2])
+        self.assertEqual([row.read for row in self.app.announcements(self.choices)], [True, False])
+
+    def test_calendar(self) -> None:
+        """Entries have the alias and the kind; exporting needs a synced course."""
+        entries = self.app.calendar_entries(self.choices)
+        self.assertEqual(
+            [(e.course_alias, e.name, e.kind) for e in entries], [("SO", "Entrega", "submission")]
+        )
+        with self.assertRaises(AppError) as context:
+            self.app.export_calendar_now()
+        self.assertEqual(context.exception.key, "error_calendar_no_courses")
+        self.app.run_sync(self.choices)
+        path = self.app.export_calendar_now()
+        self.assertEqual(path.name, "calendari.ics")
+        self.assertIn("Entrega", path.read_text(encoding="utf-8"))
 
 
 class SitesTests(AppTestCase):

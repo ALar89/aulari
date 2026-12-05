@@ -28,6 +28,18 @@ class Announcement:
 
 
 @dataclass(frozen=True)
+class AnnouncementRow:
+    """An announcement as listed in the window: never its text (RF16)."""
+
+    discussion_id: int
+    course_alias: str
+    subject: str
+    time: int
+    url: str
+    read: bool = False
+
+
+@dataclass(frozen=True)
 class SubmissionRow:
     """One assignment and the state of the user's submission (RF17)."""
 
@@ -115,6 +127,52 @@ def new_announcements(
                 )
             registry.mark_discussions_seen(site_id, int(forum["id"]), ids)
     result.sort(key=_announcement_time, reverse=True)
+    return result
+
+
+def discussion_url(site_url: str, discussion_id: int) -> str:
+    """Return the address of a forum discussion on the campus."""
+    result = f"{site_url.rstrip('/')}/mod/forum/discuss.php?d={discussion_id}"
+    return result
+
+
+def _announcement_row_time(row: AnnouncementRow) -> int:
+    """Sort key: newest first when used with reverse=True."""
+    result = row.time
+    return result
+
+
+def announcement_rows(
+    client: MoodleClient, site_url: str, aliases: dict[int, str]
+) -> list[AnnouncementRow]:
+    """Return the announcements of the news forums of the courses, newest first.
+
+    Only the subject, course, date and address are kept: the text is left out
+    (RF16). Nothing is stored; the caller adds the read flags.
+
+    Raises: MoodleError, requests.RequestException.
+    """
+    result = []
+    if aliases:
+        forums = client.call(
+            "mod_forum_get_forums_by_courses", array_param("courseids", sorted(aliases))
+        )
+        news_forums = [forum for forum in forums if forum.get("type") == NEWS_FORUM_TYPE]
+        for forum in news_forums:
+            data = client.call("mod_forum_get_forum_discussions", {"forumid": forum["id"]})
+            alias = aliases.get(int(forum.get("course", 0)), "")
+            for discussion in data.get("discussions", []):
+                discussion_id = _discussion_id(discussion)
+                result.append(
+                    AnnouncementRow(
+                        discussion_id,
+                        alias,
+                        _text(discussion.get("subject") or discussion.get("name")),
+                        int(discussion.get("created") or discussion.get("timemodified") or 0),
+                        discussion_url(site_url, discussion_id),
+                    )
+                )
+    result.sort(key=_announcement_row_time, reverse=True)
     return result
 
 

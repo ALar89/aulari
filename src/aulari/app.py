@@ -5,6 +5,7 @@ everything here can be tested without a window. Methods that use the
 network are meant to run in a worker thread (CLAUDE.md section 3).
 """
 
+import dataclasses
 import functools
 import logging
 import sqlite3
@@ -42,6 +43,8 @@ from aulari.sync import (
 REGISTRY_NAME = "registry.sqlite3"
 DEADLINE_DAYS = 60
 MAX_DEADLINES = 8
+NEWS_DAYS = 30  # the News page shows what was downloaded in these last days
+MAX_NEWS_ITEMS = 500
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +56,29 @@ class Deadline:
     timestart: int
     course_alias: str
     name: str
+
+
+@dataclass(frozen=True)
+class NewsItem:
+    """A file downloaded recently, for the News page (design.md section 15.5)."""
+
+    course_alias: str
+    section: str  # first folder inside the course, '' for files at its top
+    name: str  # rest of the path inside the section
+    is_new_version: bool
+    downloaded_at: datetime  # local time
+    folder: Path | None  # folder on disk that holds the file, if it exists
+    seen: bool  # downloaded before 'Mark all as seen'
+
+
+@dataclass(frozen=True)
+class CalendarEntry:
+    """An event of the selected courses, for the Calendar page."""
+
+    timestart: int
+    course_alias: str
+    name: str
+    kind: str  # calendar_export.KIND_SUBMISSION, KIND_QUIZ or KIND_OTHER
 
 
 @dataclass(frozen=True)
@@ -83,6 +109,7 @@ class CourseChoice:
     is_new: bool
     selected: bool
     alias: str = ""  # folder alias once the course has been synced (RF4)
+    code: str = ""  # course code from the name ('MO86254'), if it has one
 
 
 @dataclass
@@ -605,6 +632,7 @@ class CampusApp:
                     is_new,
                     course_id in selected,
                     aliases.get(course_id, ""),
+                    organizer.course_code(str(course.get("fullname", ""))),
                 )
             )
         if remember:
@@ -1066,6 +1094,129 @@ class CampusApp:
         with self._client_factory(self.settings.site_url, self._token()) as client:
             result = extras.grade_items(client, course_id, self.settings.user_id)
         return result
+
+    # --- news, announcements and calendar (Phase 6.3b) ------------------
+
+    def _news_item(self, row: dict, seen_at: str) -> NewsItem:
+        """Return the NewsItem of a registry row."""
+        parts = row["plain_path"].split("/")
+        section = parts[0] if len(parts) > 1 else ""
+        name = "/".join(parts[1:]) if len(parts) > 1 else parts[0]
+        folder = None
+        if self.settings.destination:
+            candidate = (Path(self.settings.destination) / row["relative_path"]).parent
+            if candidate.is_dir():
+                folder = candidate
+        result = NewsItem(
+            row["alias"],
+            section,
+            name,
+            row["version"] > 1,
+            datetime.fromisoformat(row["downloaded_at"]).astimezone(LOCAL_TIMEZONE),
+            folder,
+            row["downloaded_at"] <= seen_at,
+        )
+        return result
+
+    def recent_news(self) -> list[NewsItem]:
+        """Return the files downloaded in the last NEWS_DAYS days, newest first.
+
+        Raises: OSError, RegistryError, sqlite3.Error.
+        """
+        result = []
+        if self.settings.user_id > 0:
+            since = (datetime.now(UTC) - timedelta(days=NEWS_DAYS)).isoformat(timespec="seconds")
+            label = organizer.site_label(self.settings.site_url)
+            with Registry(self.app_dir / REGISTRY_NAME) as registry:
+                site_id = self._site_id(registry, label)
+                rows = registry.recent_versions(site_id, since, MAX_NEWS_ITEMS)
+                seen_at = registry.news_seen_at(site_id)
+            result = [self._news_item(row, seen_at) for row in rows]
+        return result
+
+    def mark_news_seen(self) -> None:
+        """Mark every file downloaded until now as seen in the News page.
+
+        Raises: OSError, RegistryError, sqlite3.Error.
+        """
+        if self.settings.user_id > 0:
+            label = organizer.site_label(self.settings.site_url)
+            with Registry(self.app_dir / REGISTRY_NAME) as registry:
+                registry.mark_news_seen(self._site_id(registry, label))
+
+    def announcements(self, courses: list[CourseChoice]) -> list[extras.AnnouncementRow]:
+        """Return the announcements of the selected courses with their read flag (RF16).
+
+        Raises: AppError, MoodleError, requests.RequestException, OSError,
+        RegistryError, sqlite3.Error.
+        """
+        aliases = self._aliases_for(courses, selected_only=True)
+        with self._client_factory(self.settings.site_url, self._token()) as client:
+            rows = extras.announcement_rows(client, self.settings.site_url, aliases)
+        label = organizer.site_label(self.settings.site_url)
+        with Registry(self.app_dir / REGISTRY_NAME) as registry:
+            site_id = self._site_id(registry, label)
+            read = registry.read_discussions(site_id, [row.discussion_id for row in rows])
+        result = [dataclasses.replace(row, read=row.discussion_id in read) for row in rows]
+        return result
+
+    def mark_announcements_read(self, discussion_ids: list[int]) -> None:
+        """Remember announcements as read (only their ids are stored).
+
+        Raises: OSError, RegistryError, sqlite3.Error.
+        """
+        label = organizer.site_label(self.settings.site_url)
+        with Registry(self.app_dir / REGISTRY_NAME) as registry:
+            registry.mark_discussions_read(self._site_id(registry, label), discussion_ids)
+
+    def calendar_entries(self, courses: list[CourseChoice]) -> list[CalendarEntry]:
+        """Return the events of the selected courses, from 30 days ago to a year ahead.
+
+        Raises: AppError, MoodleError, requests.RequestException.
+        """
+        aliases = self._aliases_for(courses, selected_only=True)
+        result = []
+        if aliases:
+            with self._client_factory(self.settings.site_url, self._token()) as client:
+                events = calendar_export.fetch_events(client, sorted(aliases), datetime.now(UTC))
+            result = [
+                CalendarEntry(
+                    event.timestart,
+                    aliases.get(event.course_id, ""),
+                    event.name,
+                    calendar_export.event_kind(event),
+                )
+                for event in sorted(events, key=_event_start)
+            ]
+        return result
+
+    def export_calendar_now(self) -> Path:
+        """Write calendari.ics again for the synced selected courses and return its path (D3).
+
+        Raises: AppError('error_no_destination', 'error_calendar_no_courses');
+        MoodleError; requests.RequestException; OSError; RegistryError.
+        """
+        target = self._target()
+        with (
+            self._client_factory(target.site_url, self._token()) as client,
+            Registry(self.app_dir / REGISTRY_NAME) as registry,
+        ):
+            site_id = registry.get_or_create_site(
+                target.site_url, target.user_id, target.academic_year
+            )
+            aliases = self._selected_aliases(registry, site_id)
+            if not aliases:
+                raise AppError("error_calendar_no_courses")
+            request = CalendarRequest(
+                site_id,
+                target.site_url,
+                target.academic_year,
+                target.destination,
+                aliases,
+                target.year_dir(),
+            )
+            path, _count = export_calendar(client, registry, request, datetime.now(UTC))
+        return path
 
     def _write_news(self, target: SyncTarget, result: SyncResult) -> None:
         """Add this sync's changes to Novedades.txt (a failure is only logged)."""

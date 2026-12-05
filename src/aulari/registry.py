@@ -20,7 +20,7 @@ from typing import Self
 
 from aulari.organizer import apply_space_style
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 STATE_PRESENT = "present"
 STATE_MISSING = "missing"
 STATE_REMOVED = "removed_in_moodle"
@@ -108,6 +108,16 @@ UPDATE file_versions SET plain_path = (
     FROM files AS f JOIN courses AS c ON c.site_id = f.site_id AND c.course_id = f.course_id
     WHERE f.id = file_versions.file_id
 );
+""",
+    # Phase 6.3b: announcements read in the window (ids only, never their text,
+    # RF16) and the moment the user marked the news as seen.
+    5: """
+CREATE TABLE read_discussions (
+    site_id       INTEGER NOT NULL REFERENCES sites (id),
+    discussion_id INTEGER NOT NULL,
+    PRIMARY KEY (site_id, discussion_id)
+);
+ALTER TABLE sites ADD COLUMN news_seen_at TEXT NOT NULL DEFAULT '';
 """,
 }
 
@@ -551,6 +561,39 @@ class Registry:
         result = [dict(row) for row in rows]
         return result
 
+    # --- news in the window (Phase 6.3b) ---------------------------------
+
+    def recent_versions(self, site_id: int, since: str, limit: int) -> list[dict]:
+        """Return the file versions downloaded since an ISO 8601 moment, newest first.
+
+        Each row has the course id and alias, the version number (1 = new
+        file), relative_path (from the destination), plain_path (inside the
+        course folder) and downloaded_at.
+        """
+        rows = self._conn.execute(
+            "SELECT f.course_id, c.alias, v.version, v.relative_path, v.plain_path, "
+            "v.downloaded_at FROM file_versions AS v JOIN files AS f ON f.id = v.file_id "
+            "JOIN courses AS c ON c.site_id = f.site_id AND c.course_id = f.course_id "
+            "WHERE f.site_id = ? AND v.downloaded_at >= ? "
+            "ORDER BY v.downloaded_at DESC, v.file_id DESC, v.version DESC LIMIT ?",
+            (site_id, since, limit),
+        ).fetchall()
+        result = [dict(row) for row in rows]
+        return result
+
+    def news_seen_at(self, site_id: int) -> str:
+        """Return when the news were last marked as seen (ISO 8601), or '' if never."""
+        row = self._conn.execute(
+            "SELECT news_seen_at FROM sites WHERE id = ?", (site_id,)
+        ).fetchone()
+        result = row["news_seen_at"] if row is not None else ""
+        return result
+
+    def mark_news_seen(self, site_id: int) -> None:
+        """Remember that every news item downloaded until now was seen."""
+        with self._conn:
+            self._conn.execute("UPDATE sites SET news_seen_at = ? WHERE id = ?", (_now(), site_id))
+
     # --- calendar ------------------------------------------------------
 
     def event_sequence(self, site_id: int, event_id: int, timemodified: int) -> int:
@@ -609,6 +652,27 @@ class Registry:
             )
             self._conn.executemany(
                 "INSERT INTO seen_discussions (site_id, discussion_id) VALUES (?, ?) "
+                "ON CONFLICT (site_id, discussion_id) DO NOTHING",
+                [(site_id, discussion_id) for discussion_id in discussion_ids],
+            )
+
+    def read_discussions(self, site_id: int, discussion_ids: list[int]) -> set[int]:
+        """Return which of discussion_ids were opened or marked as read in the window."""
+        result = set()
+        for discussion_id in discussion_ids:
+            row = self._conn.execute(
+                "SELECT 1 FROM read_discussions WHERE site_id = ? AND discussion_id = ?",
+                (site_id, discussion_id),
+            ).fetchone()
+            if row is not None:
+                result.add(discussion_id)
+        return result
+
+    def mark_discussions_read(self, site_id: int, discussion_ids: list[int]) -> None:
+        """Remember the discussions as read (only their ids are stored)."""
+        with self._conn:
+            self._conn.executemany(
+                "INSERT INTO read_discussions (site_id, discussion_id) VALUES (?, ?) "
                 "ON CONFLICT (site_id, discussion_id) DO NOTHING",
                 [(site_id, discussion_id) for discussion_id in discussion_ids],
             )

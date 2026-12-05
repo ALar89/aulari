@@ -45,6 +45,20 @@ class CalendarEvent:
     timeduration: int
     timemodified: int
     url: str
+    modulename: str = ""  # activity of the event ('assign', 'quiz'...), '' for others
+    eventtype: str = ""  # 'due', 'open', 'close', 'course', 'user', 'site'...
+
+
+KIND_SUBMISSION = "submission"
+KIND_QUIZ = "quiz"
+KIND_OTHER = "other"
+_KINDS_BY_MODULE = {"assign": KIND_SUBMISSION, "quiz": KIND_QUIZ}
+
+
+def event_kind(event: CalendarEvent) -> str:
+    """Return the kind shown in the calendar page: submission, quiz or other."""
+    result = _KINDS_BY_MODULE.get(event.modulename, KIND_OTHER)
+    return result
 
 
 def calendar_path(destination: Path, year_folder: str) -> Path:
@@ -103,6 +117,8 @@ def event_from_moodle(data: dict) -> CalendarEvent:
         timeduration=int(data.get("timeduration") or 0),
         timemodified=int(data.get("timemodified") or 0),
         url=str(data.get("url") or ""),
+        modulename=str(data.get("modulename") or ""),
+        eventtype=str(data.get("eventtype") or ""),
     )
     return result
 

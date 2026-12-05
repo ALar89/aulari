@@ -36,6 +36,7 @@
   "error_locked": "Ya hay una sincronización en marcha en esta carpeta. Si no es así, borra el archivo {path}.",
   "error_not_owner": "Esta carpeta la sincroniza otro equipo ({host}). ¿Quieres que este equipo tome el relevo?",
   "error_no_destination": "Elige primero una carpeta de destino.",
+  "error_calendar_no_courses": "Sincroniza primero alguna asignatura seleccionada para exportar su calendario.",
   "error_network": "No se ha podido conectar con el campus ({error}). Comprueba la conexión y vuelve a intentarlo.",
   "take_over_button": "Tomar el relevo",
   "login_site_label": "Dirección del campus",

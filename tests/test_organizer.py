@@ -125,6 +125,20 @@ class CourseNameTests(unittest.TestCase):
             self.assertEqual(organizer.course_alias(fullname), expected, fullname)
 
 
+class CourseCodeTests(unittest.TestCase):
+    """Tests for course_code() and name_without_code() (Phase 6.3b)."""
+
+    def test_code_and_name(self) -> None:
+        """The code in brackets is split from the name; names without one keep it all."""
+        self.assertEqual(organizer.course_code("Xarxes [MO86254]"), "MO86254")
+        self.assertEqual(organizer.name_without_code("Xarxes [MO86254]"), "Xarxes")
+        self.assertEqual(organizer.course_code("Fonaments de Programació"), "")
+        self.assertEqual(
+            organizer.name_without_code("Programació 3 (2026-27) [MO88446]"),
+            "Programació 3 (2026-27)",
+        )
+
+
 class AcademicYearTests(unittest.TestCase):
     """Tests for the academic year helpers (D6)."""
 
