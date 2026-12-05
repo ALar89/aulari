@@ -6,7 +6,7 @@ disabled look is left to the style, so a busy screen still looks disabled.
 There is one main button per screen at most.
 """
 
-from PySide6.QtCore import QEvent
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication, QPushButton, QWidget
 
@@ -32,6 +32,7 @@ class PrimaryButton(QPushButton):
         """Create the button in the colours of the current scheme."""
         super().__init__(label, parent)
         self._apply_colors()
+        theme.on_scheme_change(self._scheme_changed)
 
     def _apply_colors(self) -> None:
         """Set the accent colours of the scheme in use now."""
@@ -39,11 +40,9 @@ class PrimaryButton(QPushButton):
         colors = theme.colors_for(theme.is_dark(app))
         self.setPalette(primary_palette(app.palette(), colors))
 
-    def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt method name
-        """Take the new accent colours when the application palette changes."""
-        super().changeEvent(event)
-        if event.type() == QEvent.Type.ApplicationPaletteChange:
-            self._apply_colors()
+    def _scheme_changed(self, _scheme: Qt.ColorScheme) -> None:
+        """Take the accent colours of the new scheme."""
+        self._apply_colors()
 
 
 class ChoiceButton(QPushButton):
@@ -57,6 +56,7 @@ class ChoiceButton(QPushButton):
         super().__init__(label, parent)
         self.setCheckable(True)
         self.toggled.connect(self._apply_colors)
+        theme.on_scheme_change(self._scheme_changed)
 
     def _apply_colors(self) -> None:
         """Accent colours when checked; otherwise the application palette."""
@@ -66,8 +66,6 @@ class ChoiceButton(QPushButton):
         else:
             self.setPalette(QPalette())  # an empty palette: inherit again
 
-    def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt method name
-        """Take the new accent colours when the application palette changes."""
-        super().changeEvent(event)
-        if event.type() == QEvent.Type.ApplicationPaletteChange:
-            self._apply_colors()
+    def _scheme_changed(self, _scheme: Qt.ColorScheme) -> None:
+        """Take the accent colours of the new scheme."""
+        self._apply_colors()

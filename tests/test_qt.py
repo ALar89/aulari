@@ -26,11 +26,12 @@ try:
     from PySide6.QtWidgets import QApplication
 
     from aulari.qt import theme
-    from aulari.qt.main_window import SECTION_KEYS, MainWindow
+    from aulari.qt.badge import GoldBadge
+    from aulari.qt.main_window import MIN_WIDTH, SECTION_KEYS, MainWindow
     from aulari.qt.pages import submissions_page
-    from aulari.qt.primary_button import ChoiceButton
+    from aulari.qt.primary_button import ChoiceButton, PrimaryButton
     from aulari.qt.session import Session, is_expired
-    from aulari.qt.sidebar import section_style
+    from aulari.qt.sidebar import SectionList, section_style
     from aulari.qt.worker import Worker
 except ImportError:
     QT_AVAILABLE = False
@@ -154,9 +155,29 @@ class ThemeTests(unittest.TestCase):
 
     def test_section_style_uses_the_accent(self) -> None:
         """The selected section gets the accent text on a see-through accent background."""
-        style = section_style(theme.colors_for(dark=False), dark=False)
+        style = section_style(theme.colors_for(dark=False), dark=False, text_color="#000000")
         self.assertIn("color: #1F3A8A", style)
         self.assertIn("rgba(31, 58, 138, 0.12)", style)
+        self.assertIn("color: #000000", style)
+
+    def test_widgets_follow_a_theme_change(self) -> None:
+        """Badge, buttons and the section lists (Fusion) take the colours of the new scheme.
+
+        The offscreen platform does not change its scheme, so the change is
+        simulated: the scheme reads as dark and its signal is sent.
+        """
+        app = QApplication.instance()
+        with mock.patch("aulari.qt.sidebar.needs_section_style", return_value=True):
+            badge = GoldBadge("x")
+            button = PrimaryButton("y")
+            sections = SectionList(["a", "b"])
+            with mock.patch.object(theme, "is_dark", return_value=True):
+                app.styleHints().colorSchemeChanged.emit(Qt.ColorScheme.Dark)
+        dark = theme.colors_for(dark=True)
+        self.assertIn(dark["gold"], badge.styleSheet())
+        self.assertIn(dark["accent"], sections.styleSheet())
+        role = QPalette.ColorRole.Button
+        self.assertEqual(button.palette().color(role).name().upper(), dark["accent"])
 
     def test_choice_button_is_filled_when_checked(self) -> None:
         """A checked choice button takes the accent; unchecked, the normal colours again."""
@@ -416,6 +437,17 @@ class MainWindowTests(unittest.TestCase):
         with mock.patch.object(self.app, "set_theme", side_effect=OSError("read-only")):
             buttons["light"].click()
         self.assertNotEqual(self.window.statusBar().currentMessage(), "")
+
+    def test_window_is_never_narrower_than_the_settings(self) -> None:
+        """Shrinking the window stops where the Settings columns still fit."""
+        self.window.show()
+        self.window.sidebar.bottom.setCurrentRow(0)
+        QApplication.processEvents()
+        self.window.resize(300, 200)
+        QApplication.processEvents()
+        page = self.window.settings_page
+        self.assertGreaterEqual(page.width(), page.minimumSizeHint().width())
+        self.assertGreaterEqual(self.window.width(), MIN_WIDTH)
 
     def test_courses_page_saves_the_selection(self) -> None:
         """The course list shows the courses; ticking one saves the selection."""

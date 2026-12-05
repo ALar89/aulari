@@ -136,6 +136,17 @@ def follow_scheme_changes(app: QGuiApplication) -> None:
     app.styleHints().colorSchemeChanged.connect(functools.partial(_scheme_changed, app))
 
 
+def on_scheme_change(slot: object) -> None:
+    """Call slot(scheme) after every colour scheme change, once the accent is updated.
+
+    Widgets that set their own colours use this instead of a palette event:
+    Qt 6 sends them PaletteChange, and nothing to one with a style sheet.
+    follow_scheme_changes() is connected first, so the application palette
+    is already the new one when slot runs.
+    """
+    QGuiApplication.instance().styleHints().colorSchemeChanged.connect(slot)
+
+
 def apply_theme(app: QGuiApplication, theme: str) -> None:
     """Ask Qt for the scheme of a theme setting and set the matching accent colours."""
     app.styleHints().setColorScheme(scheme_for(theme))

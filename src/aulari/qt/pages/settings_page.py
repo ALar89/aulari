@@ -13,7 +13,7 @@ import functools
 from pathlib import Path
 
 import keyring.errors
-from PySide6.QtCore import QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -49,6 +49,37 @@ THEME_KEYS = {"": "theme_system", "light": "theme_light", "dark": "theme_dark"}
 # Space styles (RF21) -> text key of their name.
 SPACE_STYLE_KEYS = {"": "space_style_keep", "_": "space_style_underscore", "-": "space_style_dash"}
 RIGHT_COLUMN_WIDTH = 360
+
+
+class VerticalScrollArea(QScrollArea):
+    """A scroll area that scrolls only up and down.
+
+    It is never narrower than its content, so the window cannot be made
+    narrower than the columns (their width depends on the fonts of each system).
+    """
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        """Create a frameless area whose content follows its width."""
+        super().__init__(parent)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt method name
+        """Return the width of the content plus the vertical scroll bar, and a small height."""
+        result = super().minimumSizeHint()
+        content = self.widget()
+        if content is not None:
+            width = content.minimumSizeHint().width() + self.verticalScrollBar().sizeHint().width()
+            result = QSize(width, result.height())
+        return result
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt method name
+        """Pass on a new size of the content: its width is only final once it is shown."""
+        if watched is self.widget() and event.type() == QEvent.Type.LayoutRequest:
+            self.updateGeometry()
+        result = super().eventFilter(watched, event)
+        return result
 
 
 class SettingsPage(Page):
@@ -90,9 +121,7 @@ class SettingsPage(Page):
         columns.addLayout(right)
         content = QWidget()
         content.setLayout(columns)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll = VerticalScrollArea()
         scroll.setWidget(content)
         self.body.addWidget(scroll, stretch=1)
         session.worker.busy_changed.connect(self.set_busy)

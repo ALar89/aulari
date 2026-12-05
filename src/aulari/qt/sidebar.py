@@ -5,8 +5,8 @@ native on each system. Counters ('2' pending submissions) go after the
 section name.
 """
 
-from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -54,18 +54,21 @@ def campus_name(site_url: str) -> str:
     return result
 
 
-def section_style(colors: dict[str, str], dark: bool) -> str:
+def section_style(colors: dict[str, str], dark: bool, text_color: str) -> str:
     """Return the style sheet of the section lists for styles without their own look.
 
     Fusion draws the rows without padding and the selected one as a full
     highlight bar; this gives them room and a soft accent background instead.
+    The text colour is set too: a widget with a style sheet keeps the colours
+    it had when the sheet was set.
     """
     alpha = SELECTED_ALPHA_DARK if dark else SELECTED_ALPHA_LIGHT
     accent = QColor(colors["accent"])
     selected = f"rgba({accent.red()}, {accent.green()}, {accent.blue()}, {alpha})"
     result = (
         "QListWidget { background: transparent; border: none; outline: 0; }"
-        f"QListWidget::item {{ padding: {ROW_PADDING}px; border-radius: 6px; }}"
+        f"QListWidget::item {{ padding: {ROW_PADDING}px; border-radius: 6px;"
+        f" color: {text_color}; }}"
         f"QListWidget::item:selected {{ background: {selected}; color: {colors['accent']}; }}"
     )
     return result
@@ -88,18 +91,19 @@ class SectionList(QListWidget):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._apply_style()
         self.setFixedHeight(self.sizeHintForRow(0) * len(names) + 2 * self.frameWidth())
+        theme.on_scheme_change(self._scheme_changed)
 
     def _apply_style(self) -> None:
         """Give the rows room and a soft selection when the style draws neither."""
+        app = QApplication.instance()
         if needs_section_style():
-            dark = theme.is_dark(QApplication.instance())
-            self.setStyleSheet(section_style(theme.colors_for(dark), dark))
+            dark = theme.is_dark(app)
+            text_color = app.palette().color(QPalette.ColorRole.WindowText).name()
+            self.setStyleSheet(section_style(theme.colors_for(dark), dark, text_color))
 
-    def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt method name
-        """Take the colours of the new scheme when the application palette changes."""
-        super().changeEvent(event)
-        if event.type() == QEvent.Type.ApplicationPaletteChange:
-            self._apply_style()
+    def _scheme_changed(self, _scheme: Qt.ColorScheme) -> None:
+        """Take the colours of the new scheme."""
+        self._apply_style()
 
 
 class Sidebar(QWidget):

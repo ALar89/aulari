@@ -5,7 +5,7 @@ fine here: a label has no native look to keep. The colours follow theme
 changes.
 """
 
-from PySide6.QtCore import QEvent
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
 from aulari.qt import theme
@@ -27,14 +27,13 @@ class GoldBadge(QLabel):
         """Create the badge in the colours of the current scheme."""
         super().__init__(label, parent)
         self._apply_colors()
+        theme.on_scheme_change(self._scheme_changed)
 
     def _apply_colors(self) -> None:
         """Set the gold colours of the scheme in use now."""
         dark = theme.is_dark(QApplication.instance())
         self.setStyleSheet(badge_style(theme.colors_for(dark)))
 
-    def changeEvent(self, event: QEvent) -> None:  # noqa: N802 - Qt method name
-        """Take the new colours when the application palette changes."""
-        super().changeEvent(event)
-        if event.type() == QEvent.Type.ApplicationPaletteChange:
-            self._apply_colors()
+    def _scheme_changed(self, _scheme: Qt.ColorScheme) -> None:
+        """Take the gold colours of the new scheme."""
+        self._apply_colors()

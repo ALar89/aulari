@@ -59,8 +59,10 @@ class MainWindow(QMainWindow):
         self.worker = Worker(self)
         self.session = Session(app, self.worker, self)
         self.setWindowTitle(text("app_title"))
-        self.setMinimumSize(MIN_WIDTH, MIN_HEIGHT)
         self.login = LoginScreen(app, self.worker)
+        # The floor of the window size goes on a screen, not on the window: a
+        # minimum set on the window would hide a wider one asked by the pages.
+        self.login.setMinimumSize(MIN_WIDTH, MIN_HEIGHT)
         self.login.logged_in.connect(self.show_main)
         self.login.back_requested.connect(self._back_to_previous)
         self.main_area = self._build_main_area()
