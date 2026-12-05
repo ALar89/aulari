@@ -718,6 +718,18 @@ class WindowPagesTests(AppTestCase):
             [choice.code for choice in self.choices], ["MO86824", "MO86223", "MO86153"]
         )
 
+    def test_other_spaces(self) -> None:
+        """The proposal marks VIU; the user's choice wins and is kept per site."""
+        kinds = {choice.course_id: choice.other_space for choice in self.choices}
+        self.assertEqual(kinds, {1072: False, 472: False, 402: True})
+        self.app.classify_courses(other_spaces=[472], subjects=[402])
+        kinds = {choice.course_id: choice.other_space for choice in self.app.list_courses()}
+        self.assertEqual(kinds, {1072: False, 472: True, 402: False})
+        self.app.add_site("https://moodle.example.test/2025-26")
+        self.assertEqual(self.app.settings.classified_courses, [])
+        self.app.switch_site(SITE)
+        self.assertEqual(self.app.settings.other_spaces, [472])
+
     def test_news(self) -> None:
         """A sync adds a news item; 'mark all as seen' marks it; a new version is flagged."""
         self.assertEqual(self.app.recent_news(), [])

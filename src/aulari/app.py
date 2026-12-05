@@ -112,6 +112,7 @@ class CourseChoice:
     selected: bool
     alias: str = ""  # folder alias once the course has been synced (RF4)
     code: str = ""  # course code from the name ('MO86254'), if it has one
+    other_space: bool = False  # not a subject: listed under 'Other spaces' (D13)
 
 
 @dataclass
@@ -286,6 +287,8 @@ class CampusApp:
             "selected_courses": list(self.settings.selected_courses),
             "known_courses": list(self.settings.known_courses),
             "year_folder": self.settings.year_folder,
+            "classified_courses": list(self.settings.classified_courses),
+            "other_spaces": list(self.settings.other_spaces),
         }
         return result
 
@@ -296,6 +299,8 @@ class CampusApp:
         self.settings.selected_courses = list(site["selected_courses"])
         self.settings.known_courses = list(site["known_courses"])
         self.settings.year_folder = site["year_folder"]
+        self.settings.classified_courses = list(site.get("classified_courses", []))
+        self.settings.other_spaces = list(site.get("other_spaces", []))
 
     def _find_other(self, site_url: str) -> dict | None:
         """Return the saved (inactive) site with that URL, or None."""
@@ -401,6 +406,8 @@ class CampusApp:
             self.settings.selected_courses = []
             self.settings.known_courses = []
             self.settings.year_folder = ""
+            self.settings.classified_courses = []
+            self.settings.other_spaces = []
         self.save()
 
     def set_destination(self, destination: Path) -> None:
@@ -626,15 +633,17 @@ class CampusApp:
         result = []
         for course in enrolled:
             course_id = int(course["id"])
+            fullname = str(course.get("fullname", ""))
             is_new = not first_time and course_id not in known
             result.append(
                 CourseChoice(
                     course_id,
-                    str(course.get("fullname", "")),
+                    fullname,
                     is_new,
                     course_id in selected,
                     aliases.get(course_id, ""),
-                    organizer.course_code(str(course.get("fullname", ""))),
+                    organizer.course_code(fullname),
+                    self._is_other_space(course_id, fullname),
                 )
             )
         if remember:
@@ -643,6 +652,30 @@ class CampusApp:
         return result
 
     # --- folders and news ----------------------------------------------
+
+    # --- subjects and other spaces (D13) ------------------------------
+
+    def _is_other_space(self, course_id: int, fullname: str) -> bool:
+        """Return the user's choice for a course, or the automatic proposal if none."""
+        if course_id in self.settings.classified_courses:
+            result = course_id in self.settings.other_spaces
+        else:
+            result = organizer.looks_like_other_space(fullname)
+        return result
+
+    def classify_courses(self, other_spaces: list[int], subjects: list[int]) -> None:
+        """Remember the user's choice: these courses are other spaces, those are subjects.
+
+        Only the order of the list changes: what is synced is still decided
+        by each course's checkbox (D13).
+
+        Raises: OSError.
+        """
+        classified = set(self.settings.classified_courses) | set(other_spaces) | set(subjects)
+        others = (set(self.settings.other_spaces) | set(other_spaces)) - set(subjects)
+        self.settings.classified_courses = sorted(classified)
+        self.settings.other_spaces = sorted(others)
+        self.save()
 
     def year_folder(self) -> str:
         """Return the folder name of the active academic year ('2026-27' by default, RF20).

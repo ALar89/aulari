@@ -3,7 +3,7 @@
 Left: campuses and courses (RF19, D6) and folders and names (RF13, RF20,
 RF21). Right: sync (D7; hidden on macOS, D14) and new version notices,
 courses (recover deleted files, RF8), appearance and language, and About.
-The 'Courses and other spaces' button of D13 comes in Phase 6.3c.
+'Subjects and other spaces…' moves courses between the two groups (D13).
 
 Actions that change the window (log out, switch or add a campus, change the
 language) are signals: the main window carries them out.
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QComboBox,
+    QDialog,
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
@@ -36,6 +37,7 @@ from aulari import PROJECT_URL, __version__, organizer
 from aulari.app import AppError, CampusApp
 from aulari.config import THEMES
 from aulari.qt import theme
+from aulari.qt.organize_dialog import OrganizeCoursesDialog
 from aulari.qt.pages.base import Page, bold_label, card, note_label
 from aulari.qt.primary_button import ChoiceButton
 from aulari.qt.session import Session
@@ -361,12 +363,24 @@ class SettingsPage(Page):
     # --- courses (RF8) ---------------------------------------------------
 
     def _build_courses_group(self) -> QWidget:
-        """Return 'Recover deleted files…'."""
+        """Return 'Subjects and other spaces…' (D13) and 'Recover deleted files…'."""
         frame, layout = card(text("settings_courses"))
+        self.organize_button = QPushButton(text("organize_open"))
+        self.organize_button.clicked.connect(self._organize)
         self.restore_button = QPushButton(text("restore_deleted"))
         self.restore_button.clicked.connect(self.restore_requested.emit)
+        layout.addWidget(self.organize_button)
         layout.addWidget(self.restore_button)
         return frame
+
+    def _organize(self) -> None:
+        """Let the user say which courses are subjects and which are other spaces."""
+        if self._session.choices:
+            dialog = OrganizeCoursesDialog(self._session.choices, parent=self)
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                self._session.classify(dialog.other_spaces(), dialog.subjects())
+        else:
+            self.status_message.emit(text("organize_no_courses"))
 
     # --- appearance and language -----------------------------------------
 
@@ -435,6 +449,7 @@ class SettingsPage(Page):
             self.year_button,
             self.subfolder_button,
             self.space_box,
+            self.organize_button,
             self.restore_button,
             self.language_box,
             self.auto_check,

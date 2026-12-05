@@ -50,6 +50,8 @@ class SettingsFileTests(unittest.TestCase):
             destination="C:/Campus",
             selected_courses=[1072, 472],
             known_courses=[1, 472, 1072],
+            classified_courses=[1, 472],
+            other_spaces=[1],
             first_run_notice_seen=True,
         )
         config.save_settings(self.app_dir, settings)
@@ -128,6 +130,8 @@ class OtherSitesTests(unittest.TestCase):
                     "selected_courses": [1],
                     "known_courses": [],
                     "year_folder": "2n Curs",
+                    "classified_courses": [],
+                    "other_spaces": [],
                 },
                 {
                     "site_url": "https://x.test/2024-25",
@@ -135,6 +139,8 @@ class OtherSitesTests(unittest.TestCase):
                     "selected_courses": [],
                     "known_courses": [],
                     "year_folder": "",
+                    "classified_courses": [],
+                    "other_spaces": [],
                 },
             ],
         )

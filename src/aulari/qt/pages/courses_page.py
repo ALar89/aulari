@@ -12,7 +12,7 @@ The 'Other spaces' group of D13 and the course code come in Phase 6.3c/6.3b.
 import functools
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QUrl, Signal
+from PySide6.QtCore import QPoint, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
     QLabel,
+    QMenu,
     QPushButton,
     QScrollArea,
     QStyle,
@@ -32,7 +33,7 @@ from PySide6.QtWidgets import (
 from aulari import organizer
 from aulari.app import CourseChoice
 from aulari.qt.badge import GoldBadge
-from aulari.qt.pages.base import Page, card, note_label
+from aulari.qt.pages.base import Page, bold_label, card, note_label
 from aulari.qt.primary_button import PrimaryButton
 from aulari.qt.session import Session
 from aulari.scheduler import ALLOWED_HOURS, SchedulerError, auto_sync_supported
@@ -116,6 +117,7 @@ class CoursesPage(Page):
         self._session = session
         self._app = session.app
         self._rows: list[CourseRow] = []
+        self._list_widgets: list[QWidget] = []  # rows and group headings
 
         self.sync_all_button = QPushButton(text("sync_all_button"))
         self.sync_all_button.clicked.connect(session.start_sync_all)
@@ -213,19 +215,16 @@ class CoursesPage(Page):
     # --- courses -------------------------------------------------------
 
     def show_courses(self, choices: object) -> None:
-        """Show one row per course and load the upcoming deadlines."""
-        while self._rows:
-            row = self._rows.pop()
-            self.rows_layout.removeWidget(row)
-            row.deleteLater()
-        for choice in choices:
-            row = CourseRow(choice)
-            row.check.toggled.connect(self._selection_changed)
-            if row.alias_button is not None:
-                row.alias_button.clicked.connect(functools.partial(self._ask_alias, choice))
-                row.open_button.clicked.connect(functools.partial(self._open_course, choice))
-            self.rows_layout.insertWidget(self.rows_layout.count() - 1, row)
-            self._rows.append(row)
+        """Show one row per course, subjects first and other spaces apart (D13)."""
+        self._clear_rows()
+        subjects = [choice for choice in choices if not choice.other_space]
+        others = [choice for choice in choices if choice.other_space]
+        for choice in subjects:
+            self._add_row(choice)
+        if others:
+            self._add_to_list(bold_label(text("courses_other_spaces")))
+            for choice in others:
+                self._add_row(choice)
         self.empty_note.setText(text("courses_none"))
         self.empty_note.setVisible(not self._rows)
         new_courses = [choice for choice in choices if choice.is_new]
@@ -233,6 +232,48 @@ class CoursesPage(Page):
             self.status_message.emit(text("courses_new"))
         self._update_summary()
         self._load_deadlines()
+
+    def _clear_rows(self) -> None:
+        """Remove every row and group heading of the list."""
+        while self._list_widgets:
+            widget = self._list_widgets.pop()
+            self.rows_layout.removeWidget(widget)
+            widget.deleteLater()
+        self._rows = []
+
+    def _add_to_list(self, widget: QWidget) -> None:
+        """Add a row or a heading at the end of the list (before its stretch)."""
+        self.rows_layout.insertWidget(self.rows_layout.count() - 1, widget)
+        self._list_widgets.append(widget)
+
+    def _add_row(self, choice: CourseChoice) -> None:
+        """Add the row of one course, with its checkbox as saved and its context menu."""
+        row = CourseRow(choice)
+        row.check.setChecked(choice.course_id in self._app.settings.selected_courses)
+        row.check.toggled.connect(self._selection_changed)
+        if row.alias_button is not None:
+            row.alias_button.clicked.connect(functools.partial(self._ask_alias, choice))
+            row.open_button.clicked.connect(functools.partial(self._open_course, choice))
+        row.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        row.customContextMenuRequested.connect(functools.partial(self._row_menu, row))
+        self._add_to_list(row)
+        self._rows.append(row)
+
+    def _row_menu(self, row: CourseRow, position: QPoint) -> None:
+        """Offer to move a course to the other group (D13)."""
+        other = not row.choice.other_space
+        key = "course_move_to_other" if other else "course_mark_subject"
+        menu = QMenu(self)
+        action = menu.addAction(text(key))
+        if menu.exec(row.mapToGlobal(position)) is action:
+            self.classify(row.choice, other)
+
+    def classify(self, choice: CourseChoice, other: bool) -> None:
+        """Make a course an other space (True) or a subject (False)."""
+        if other:
+            self._session.classify([choice.course_id], [])
+        else:
+            self._session.classify([], [choice.course_id])
 
     def _update_summary(self) -> None:
         """Show how many courses are selected under the title."""

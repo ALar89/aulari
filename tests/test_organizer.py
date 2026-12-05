@@ -139,6 +139,28 @@ class CourseCodeTests(unittest.TestCase):
         )
 
 
+class OtherSpaceTests(unittest.TestCase):
+    """Tests for looks_like_other_space() with e-aules names (D13)."""
+
+    def test_proposal(self) -> None:
+        """Coordination, councils, VIU and spaces are other spaces; subjects are not."""
+        others = [
+            "Espai de coordinació del Grau en Enginyeria Informàtica [MO86516]",
+            "VIU la UAB [MO86153]",
+            "Consell d'Estudiants - Informació [MO90892]",
+            "Coordinació dels Graus d'Enginyeria de Telecomunicació [MO88429]",
+        ]
+        subjects = [
+            "Informació i Seguretat [MO91343]",
+            "Xarxes [MO86254]",
+            "Sistemes Operatius - Grau Enginyeria Informàtica 26-27 [MO86824]",
+        ]
+        for name in others:
+            self.assertTrue(organizer.looks_like_other_space(name), name)
+        for name in subjects:
+            self.assertFalse(organizer.looks_like_other_space(name), name)
+
+
 class AcademicYearTests(unittest.TestCase):
     """Tests for the academic year helpers (D6)."""
 

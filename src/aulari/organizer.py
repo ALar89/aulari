@@ -194,6 +194,38 @@ def name_without_code(fullname: str) -> str:
     return result
 
 
+# Words of a course name that suggest a space that is not a subject (D13).
+# 'Informació' is left out: 'Informació i Seguretat' is a subject.
+OTHER_SPACE_WORDS = frozenset(
+    {
+        "coordinacio",
+        "coordinacion",
+        "coordination",
+        "consell",
+        "consejo",
+        "espai",
+        "espacio",
+        "viu",
+        "tutoria",
+        "tutorias",
+        "delegacio",
+        "delegacion",
+    }
+)
+_WORDS = re.compile(r"\w+")
+
+
+def looks_like_other_space(fullname: str) -> bool:
+    """Return True if a course name has a word of OTHER_SPACE_WORDS (proposal of D13).
+
+    Words are compared without accents and case: 'Espai de coordinació del Grau'
+    and 'VIU la UAB' are other spaces; 'Xarxes' is a subject.
+    """
+    words = {word.casefold() for word in _WORDS.findall(_strip_accents(fullname))}
+    result = bool(words & OTHER_SPACE_WORDS)
+    return result
+
+
 def _significant_words(name: str) -> list[str]:
     """Return the words of name without elided articles and stop words."""
     words = []

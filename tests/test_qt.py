@@ -32,6 +32,7 @@ try:
     from aulari.qt import theme
     from aulari.qt.badge import GoldBadge
     from aulari.qt.main_window import MIN_WIDTH, SECTION_KEYS, MainWindow
+    from aulari.qt.organize_dialog import OrganizeCoursesDialog
     from aulari.qt.pages import calendar_page, news_page, submissions_page
     from aulari.qt.primary_button import ChoiceButton, PrimaryButton
     from aulari.qt.session import Session, is_expired
@@ -340,7 +341,9 @@ class FakeApp:
         self.courses = [
             CourseChoice(1, "Algebra [MO11111]", is_new=False, selected=True, code="MO11111"),
             CourseChoice(2, "Physics", is_new=False, selected=False),
+            CourseChoice(3, "VIU Espai", is_new=False, selected=False, other_space=True),
         ]
+        self.classified = None
         now = datetime.now().astimezone()
         self.news = [
             NewsItem("ALG", "01 - Tema 1", "notes.pdf", False, now, None, seen=False),
@@ -438,6 +441,10 @@ class FakeApp:
         for row in self.tasks:
             result.append(dataclasses.replace(row, done=row.assignment_id in self.done_marks))
         return result
+
+    def classify_courses(self, other_spaces: list[int], subjects: list[int]) -> None:
+        """Remember the last classification."""
+        self.classified = (list(other_spaces), list(subjects))
 
     def set_submissions_done(self, ids: list[int], done: bool) -> None:
         """Add or remove done marks."""
@@ -546,6 +553,37 @@ class MainWindowTests(unittest.TestCase):
         self.assertTrue(process_events_until(lambda: len(page._rows) == len(self.app.courses)))
         self.assertEqual(page._rows[0].check.text(), "Algebra")
         self.assertEqual(page._rows[0].code.text(), "MO11111")
+
+    def test_other_spaces_go_last_under_a_heading(self) -> None:
+        """Subjects come first, then the 'Other spaces' heading and the other spaces."""
+        page = self.window.courses_page
+        self.assertTrue(process_events_until(lambda: len(page._rows) == len(self.app.courses)))
+        names = [row.choice.course_id for row in page._rows]
+        self.assertEqual(names, [1, 2, 3])
+        heading = page._list_widgets[2]
+        self.assertEqual(heading.text(), text("courses_other_spaces"))
+
+    def test_move_a_course_to_other_spaces(self) -> None:
+        """Moving a course saves it and redraws the list with the course at the end."""
+        page = self.window.courses_page
+        self.assertTrue(process_events_until(lambda: len(page._rows) == len(self.app.courses)))
+        page.classify(page._rows[0].choice, True)
+        self.assertTrue(process_events_until(lambda: self.app.classified is not None))
+        self.assertEqual(self.app.classified, ([1], []))
+        self.assertTrue(process_events_until(lambda: page._rows[-2].choice.other_space))
+        self.assertEqual([row.choice.course_id for row in page._rows], [2, 1, 3])
+
+    def test_organize_dialog(self) -> None:
+        """The dialog starts from the proposal and returns both lists."""
+        dialog = OrganizeCoursesDialog(self.app.courses)
+        self.assertEqual(dialog.other_spaces(), [3])
+        self.assertEqual(dialog.subjects(), [1, 2])
+        self.assertEqual(dialog.count.text(), text("organize_count", subjects=2, others=1))
+        dialog.other_buttons[2].click()
+        self.assertEqual(dialog.other_spaces(), [2, 3])
+        self.assertEqual(dialog.subjects(), [1])
+        self.assertEqual(dialog.count.text(), text("organize_count", subjects=1, others=2))
+        dialog.deleteLater()
 
     def test_news_page(self) -> None:
         """Groups by day, bold for unseen, the 'New' badge; marking as seen clears it."""
@@ -691,7 +729,7 @@ class SessionTests(unittest.TestCase):
         """The courses arrive as a signal; selected() keeps the ticked ones."""
         self.session.load_courses()
         self.assertTrue(process_events_until(lambda: self.loaded))
-        self.assertEqual(len(self.loaded[0]), 2)
+        self.assertEqual(len(self.loaded[0]), len(self.app.courses))
         self.assertEqual([choice.course_id for choice in self.session.selected()], [1])
 
     def test_expired_session(self) -> None:

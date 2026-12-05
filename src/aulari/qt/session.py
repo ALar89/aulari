@@ -6,6 +6,7 @@ the main thread. An expired session is reported once, for the window to
 show the login.
 """
 
+import dataclasses
 import functools
 import threading
 
@@ -74,6 +75,25 @@ class Session(QObject):
     def _courses_loaded(self, choices: object) -> None:
         """Main thread: keep the courses and tell the pages."""
         self.choices = list(choices)
+        self.courses_changed.emit(self.choices)
+
+    def classify(self, other_spaces: list[int], subjects: list[int]) -> None:
+        """Save which courses are other spaces and which are subjects (D13), then tell the pages."""
+        task = functools.partial(self.app.classify_courses, other_spaces, subjects)
+        done = functools.partial(self._classified, set(other_spaces), set(subjects))
+        self.run(task, done)
+
+    def _classified(self, other_spaces: set[int], subjects: set[int], _value: object) -> None:
+        """Main thread: change the kind of the courses without asking Moodle again."""
+        updated = []
+        for choice in self.choices:
+            kept = choice
+            if choice.course_id in other_spaces:
+                kept = dataclasses.replace(choice, other_space=True)
+            elif choice.course_id in subjects:
+                kept = dataclasses.replace(choice, other_space=False)
+            updated.append(kept)
+        self.choices = updated
         self.courses_changed.emit(self.choices)
 
     def selected(self) -> list[CourseChoice]:

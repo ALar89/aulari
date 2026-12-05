@@ -36,6 +36,10 @@ class Settings:
     destination: str = ""
     selected_courses: list[int] = field(default_factory=list)
     known_courses: list[int] = field(default_factory=list)
+    # D13: courses the user classified, and those of them that are other spaces.
+    # A course not classified yet follows the automatic proposal.
+    classified_courses: list[int] = field(default_factory=list)
+    other_spaces: list[int] = field(default_factory=list)
     first_run_notice_seen: bool = False
     language: str = ""  # '' = follow the system language
     auto_sync_hours: int = 0  # 0 = automatic sync off (D7)
@@ -49,8 +53,8 @@ class Settings:
     # place (installed instead of unzipped), the task is created again.
     auto_sync_program: str = ""
     # Other academic year sites (RF19): dicts with site_url, user_id,
-    # selected_courses, known_courses and year_folder. The active site uses
-    # the fields above.
+    # selected_courses, known_courses, year_folder, classified_courses and
+    # other_spaces. The active site uses the fields above.
     other_sites: list[dict] = field(default_factory=list)
 
 
@@ -85,6 +89,8 @@ def site_from_dict(data: object) -> dict | None:
             "selected_courses": _int_list(data.get("selected_courses")) or [],
             "known_courses": _int_list(data.get("known_courses")) or [],
             "year_folder": _text(data.get("year_folder")),
+            "classified_courses": _int_list(data.get("classified_courses")) or [],
+            "other_spaces": _int_list(data.get("other_spaces")) or [],
         }
     return result
 
@@ -104,6 +110,8 @@ def settings_from_dict(data: dict) -> Settings:
     known = _int_list(data.get("known_courses"))
     if known is not None:
         result.known_courses = known
+    result.classified_courses = _int_list(data.get("classified_courses")) or []
+    result.other_spaces = _int_list(data.get("other_spaces")) or []
     if isinstance(data.get("first_run_notice_seen"), bool):
         result.first_run_notice_seen = data["first_run_notice_seen"]
     if isinstance(data.get("language"), str):
