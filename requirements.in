@@ -3,3 +3,6 @@
 requests
 keyring
 tzdata
+# Qt interface (D12, approved 2026-12-03). Only the Essentials part of PySide6:
+# QtCore, QtGui, QtWidgets and QtSvg, without Addons, Pdf or WebEngine (6.5).
+PySide6-Essentials

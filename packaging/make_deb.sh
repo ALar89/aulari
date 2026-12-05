@@ -1,7 +1,8 @@
 #!/bin/sh
 # Package dist/Aulari into a Debian package (Ubuntu, Debian and derivatives)
 # for the Linux release: the program in /opt/aulari, an 'aulari' command,
-# a menu entry and the icon. Installing a newer package updates it; settings,
+# a menu entry and the icon. Depends lists the system libraries Qt needs
+# (its X11 plugin and OpenGL), which are not bundled. Installing a newer package updates it; settings,
 # session and registry live in the user's home folder and are kept.
 # Run from the project folder after 'pyinstaller --clean --noconfirm aulari.spec':
 #   packaging/make_deb.sh 0.8.1 Aulari-v0.8.1-linux-amd64.deb
@@ -31,7 +32,7 @@ Version: $version
 Architecture: amd64
 Maintainer: ALar89 (https://github.com/ALar89/aulari/issues)
 Installed-Size: $size
-Depends: libc6 (>= 2.39)
+Depends: libc6 (>= 2.39), libegl1, libgl1, libfontconfig1, libdbus-1-3, libxkbcommon0, libxkbcommon-x11-0, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-xkb1
 Recommends: xdg-utils, desktop-file-utils
 Section: education
 Priority: optional

@@ -30,7 +30,7 @@ try:
     from PySide6.QtGui import QPalette
     from PySide6.QtWidgets import QApplication, QMessageBox
 
-    from aulari.qt import dialogs, main_window, theme
+    from aulari.qt import dialogs, main_window, run, theme
     from aulari.qt.badge import GoldBadge
     from aulari.qt.dialogs import SyncSummaryDialog
     from aulari.qt.main_window import MIN_WIDTH, SECTION_KEYS, MainWindow
@@ -660,6 +660,20 @@ class MainWindowTests(unittest.TestCase):
         self.assertEqual(started, [["aulari"]])
         self.assertFalse(notice.isVisible())
         notice.deleteLater()
+
+    def test_qt_texts_follow_the_language(self) -> None:
+        """Standard buttons such as 'Yes' are translated, and change with the language."""
+        app = QApplication.instance()
+        translators = []
+        with mock.patch.object(run, "current_language", return_value="es"):
+            run.install_qt_translation(app, translators)
+        box = QMessageBox()
+        box.setStandardButtons(QMessageBox.StandardButton.Yes)
+        self.assertEqual(box.buttons()[0].text(), "&Sí")
+        with mock.patch.object(run, "current_language", return_value="xx"):
+            run.install_qt_translation(app, translators)
+        self.assertEqual(translators, [])
+        box.deleteLater()
 
     def test_news_page(self) -> None:
         """Groups by day, bold for unseen, the 'New' badge; marking as seen clears it."""

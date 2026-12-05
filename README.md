@@ -77,6 +77,7 @@ It needs a 64-bit PC (x86_64) with glibc 2.39 or newer (Ubuntu 24.04, Debian 13,
 
 - a keyring with the Secret Service interface, where the session is stored: GNOME Keyring (GNOME, Cinnamon, Xfce...) or KWallet 5.97 or later (KDE Plasma). Without one, Aulari cannot keep you logged in. If your computer logs in automatically without a password, the keyring cannot open by itself: the first time it asks you to choose a password for it, and later it asks for that password when Aulari needs the session;
 - `xdg-mime` and `update-desktop-database` (packages `xdg-utils` and `desktop-file-utils`, installed by default on most desktops) for the automatic login;
+- the system libraries Qt uses to draw the window: EGL/OpenGL, fontconfig, xkbcommon and the xcb libraries (`libxcb-cursor0` among them). Most desktops already have them; if Aulari does not open, install them with your package manager (the `.deb` installs them by itself);
 - systemd for the automatic sync.
 
 Optionally, check the download first: the release includes the SHA-256 of each file (`sha256sum -c Aulari-<version>-linux-amd64.deb.sha256`) and a build provenance attestation (`gh attestation verify Aulari-<version>-linux-amd64.deb --repo ALar89/aulari`).

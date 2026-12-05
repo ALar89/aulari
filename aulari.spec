@@ -41,10 +41,27 @@ a = Analysis(
     pathex=["src"],
     datas=datas,
     hiddenimports=hiddenimports,
-    # The Qt interface (Phase 6) is not shipped until Phase 6.5 packages it.
-    excludes=["unittest", "pydoc", "aulari.qt", "PySide6", "shiboken6"],
+    # Aulari uses QtCore, QtGui, QtWidgets and QtSvg; QtNetwork comes in only as a
+    # dependency PyInstaller guesses, with its TLS plugins and OpenSSL copy.
+    excludes=["unittest", "pydoc", "PySide6.QtNetwork"],
     noarchive=False,
 )
+# Qt files Aulari never uses: the software OpenGL fallback (the widgets do
+# not draw with OpenGL) and Qt's translations other than the three languages
+# of the interface (qtbase_*.qm gives the standard buttons such as 'Yes').
+KEPT_QT_TRANSLATIONS = {"qtbase_ca.qm", "qtbase_es.qm", "qtbase_en.qm"}
+
+
+def is_unused_qt_file(dest: str) -> bool:
+    """Return True for a bundled Qt file that Aulari never loads."""
+    parts = dest.replace("\\", "/").split("/")
+    unused_translation = "translations" in parts and parts[-1] not in KEPT_QT_TRANSLATIONS
+    result = parts[-1].lower() == "opengl32sw.dll" or (parts[0] == "PySide6" and unused_translation)
+    return result
+
+
+a.binaries = [entry for entry in a.binaries if not is_unused_qt_file(entry[0])]
+a.datas = [entry for entry in a.datas if not is_unused_qt_file(entry[0])]
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz,

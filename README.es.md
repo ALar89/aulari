@@ -77,6 +77,7 @@ Necesita un PC de 64 bits (x86_64) con glibc 2.39 o posterior (Ubuntu 24.04, Deb
 
 - un llavero con la interfaz Secret Service, donde se guarda la sesión: GNOME Keyring (GNOME, Cinnamon, Xfce...) o KWallet 5.97 o posterior (KDE Plasma). Sin él, Aulari no puede mantener la sesión iniciada. Si el equipo entra solo, sin contraseña, el llavero no se puede abrir por sí mismo: la primera vez pide elegir una contraseña para él, y después la pide cuando Aulari necesita la sesión;
 - `xdg-mime` y `update-desktop-database` (paquetes `xdg-utils` y `desktop-file-utils`, instalados por defecto en la mayoría de escritorios) para el inicio de sesión automático;
+- las bibliotecas del sistema que usa Qt para dibujar la ventana: EGL/OpenGL, fontconfig, xkbcommon y las de xcb (entre ellas `libxcb-cursor0`). La mayoría de escritorios ya las tienen; si Aulari no se abre, instálalas con el gestor de paquetes (el `.deb` las instala solo);
 - systemd para la sincronización automática.
 
 Si quieres, comprueba antes la descarga: la versión incluye el SHA-256 de cada archivo (`sha256sum -c Aulari-<versión>-linux-amd64.deb.sha256`) y una atestación de procedencia (`gh attestation verify Aulari-<versión>-linux-amd64.deb --repo ALar89/aulari`).

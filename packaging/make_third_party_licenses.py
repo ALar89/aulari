@@ -1,7 +1,8 @@
 """Write THIRD_PARTY_LICENSES with the licenses of everything shipped in Aulari.exe.
 
-Covers the runtime packages pinned in requirements.txt, the Python runtime,
-Tcl/Tk (used by tkinter) and the PyInstaller bootloader. License texts are
+Covers the runtime packages pinned in requirements.txt (Qt for Python
+among them), the Python runtime, Tcl/Tk (used by tkinter) and the
+PyInstaller bootloader. License texts are
 read from the installed distributions, so run it with the dev environment
 active, from the project folder:
 
@@ -71,10 +72,13 @@ def package_section(name: str, version: str) -> str:
     metadata = distribution.metadata
     declared = metadata.get("License-Expression") or metadata.get("License") or ""
     homepage = metadata.get("Home-page") or ""
-    texts = license_texts(distribution)
+    # A copy kept here wins: some wheels ship none, and the Qt wheels ship only
+    # the commercial license, not the LGPL text under which Aulari uses them.
     local = LOCAL_LICENSES / f"{name}.txt"
-    if not texts and local.is_file():
+    if local.is_file():
         texts = [local.read_text(encoding="utf-8").strip()]
+    else:
+        texts = license_texts(distribution)
     if not texts:
         texts = [f"License: {declared.strip() or 'see the project page'} ({homepage})"]
     summary = declared.strip().splitlines()[0] if declared.strip() else "see the text below"
