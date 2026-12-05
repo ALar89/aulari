@@ -1,7 +1,8 @@
 """Announcements page: titles of the news forums of the selected courses (RF16, 15.5).
 
 Never the text: 'Open on the campus' opens the announcement in the browser
-and marks it as read (only its id is stored). The list is fetched the
+and marks it as read; the selected ones, or all, can also be marked as read
+without opening them (only their ids are stored). The list is fetched the
 first time the page is shown and after every sync, as on Submissions.
 """
 
@@ -10,7 +11,14 @@ import functools
 
 from PySide6.QtCore import QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QFont, QShowEvent
-from PySide6.QtWidgets import QButtonGroup, QPushButton, QTableWidgetItem, QWidget
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QButtonGroup,
+    QHBoxLayout,
+    QPushButton,
+    QTableWidgetItem,
+    QWidget,
+)
 
 from aulari.extras import AnnouncementRow
 from aulari.organizer import to_local_time
@@ -45,18 +53,28 @@ class AnnouncementsPage(Page):
         self.all_button = ChoiceButton(text("announcements_filter_all"))
         self.unread_button = ChoiceButton(text("announcements_filter_unread"))
         self.filter = QButtonGroup(self)
+        filters = QHBoxLayout()
         for button in (self.all_button, self.unread_button):
             button.clicked.connect(self._fill)
             self.filter.addButton(button)
-            self.actions.addWidget(button)
+            filters.addWidget(button)
+        filters.addStretch(1)
         self.all_button.setChecked(True)
         self.open_button = QPushButton(text("announcements_open"))
         self.open_button.clicked.connect(self._open_selected)
-        self.actions.addWidget(self.open_button)
+        self.mark_read_button = QPushButton(text("announcements_mark_read"))
+        self.mark_read_button.clicked.connect(self._mark_selected_read)
+        self.mark_all_read_button = QPushButton(text("announcements_mark_all_read"))
+        self.mark_all_read_button.clicked.connect(self._mark_all_read)
+        for button in (self.open_button, self.mark_read_button, self.mark_all_read_button):
+            self.actions.addWidget(button)
 
         self.table = read_only_table([text(key) for key in COLUMN_KEYS])
+        # Several rows can be marked as read at once (Ctrl or Shift).
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.table.cellDoubleClicked.connect(self._open_row)
         self.note = note_label(text("loading"))
+        self.body.addLayout(filters)
         self.body.addWidget(self.note)
         self.body.addWidget(self.table, stretch=1)
         self.body.addWidget(note_label(text("announcements_footnote")))
@@ -120,13 +138,36 @@ class AnnouncementsPage(Page):
         """Open an announcement on the campus and mark it as read."""
         row = self._shown[index]
         QDesktopServices.openUrl(QUrl(row.url))
-        if not row.read:
-            task = functools.partial(self._session.app.mark_announcements_read, [row.discussion_id])
+        self._mark_read([row])
+
+    def _selected_rows(self) -> list[AnnouncementRow]:
+        """Return the announcements of the selected table rows."""
+        indexes = self.table.selectionModel().selectedRows()
+        result = [self._shown[index.row()] for index in indexes]
+        return result
+
+    def _mark_selected_read(self) -> None:
+        """Mark the selected announcements as read without opening them."""
+        rows = self._selected_rows()
+        if rows:
+            self._mark_read(rows)
+        else:
+            self.status_message.emit(text("announcements_pick_one"))
+
+    def _mark_all_read(self) -> None:
+        """Mark every announcement in the list as read (useful the first time)."""
+        self._mark_read(self._rows)
+
+    def _mark_read(self, rows: list[AnnouncementRow]) -> None:
+        """Store the read mark of the unread ones among rows and show them as read."""
+        ids = {row.discussion_id for row in rows if not row.read}
+        if ids:
+            task = functools.partial(self._session.app.mark_announcements_read, sorted(ids))
             self._session.run(task, self._marked)
             updated = []
             for item in self._rows:
                 kept = item
-                if item.discussion_id == row.discussion_id:
+                if item.discussion_id in ids:
                     kept = dataclasses.replace(item, read=True)
                 updated.append(kept)
             self._rows = updated

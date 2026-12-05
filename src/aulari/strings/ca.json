@@ -238,6 +238,8 @@
   "announcements_filter_all": "Tots",
   "announcements_filter_unread": "Sense llegir",
   "announcements_open": "Obre al campus",
+  "announcements_mark_read": "Marca com a llegit",
+  "announcements_mark_all_read": "Marca-ho tot com a llegit",
   "announcements_pick_one": "Tria un avís de la llista.",
   "announcements_subtitle": "{unread} sense llegir · {total} en total",
   "announcements_footnote": "Només es mostren els títols de les assignatures seleccionades: el text es llegeix al campus.",

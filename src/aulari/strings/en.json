@@ -238,6 +238,8 @@
   "announcements_filter_all": "All",
   "announcements_filter_unread": "Unread",
   "announcements_open": "Open on the campus",
+  "announcements_mark_read": "Mark as read",
+  "announcements_mark_all_read": "Mark all as read",
   "announcements_pick_one": "Pick an announcement from the list.",
   "announcements_subtitle": "{unread} unread · {total} in total",
   "announcements_footnote": "Only the titles of the selected courses are shown: read the text on the campus.",

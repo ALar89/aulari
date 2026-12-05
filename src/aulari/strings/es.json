@@ -238,6 +238,8 @@
   "announcements_filter_all": "Todos",
   "announcements_filter_unread": "Sin leer",
   "announcements_open": "Abrir en el campus",
+  "announcements_mark_read": "Marcar como leído",
+  "announcements_mark_all_read": "Marcar todo como leído",
   "announcements_pick_one": "Elige un aviso de la lista.",
   "announcements_subtitle": "{unread} sin leer · {total} en total",
   "announcements_footnote": "Solo se muestran los títulos de las asignaturas seleccionadas: el texto se lee en el campus.",

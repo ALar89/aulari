@@ -550,6 +550,21 @@ class MainWindowTests(unittest.TestCase):
         page.unread_button.click()
         self.assertEqual(page.table.rowCount(), 0)
 
+    def test_mark_announcements_read_without_opening(self) -> None:
+        """'Mark as read' needs a selection; 'Mark all as read' marks every unread one."""
+        self.app.rows.append(dataclasses.replace(self.app.rows[0], discussion_id=9, subject="B"))
+        self.show_section("nav_announcements")
+        page = self.window.announcements_page
+        page.mark_read_button.click()
+        self.assertEqual(self.app.read_marks, [])
+        page.table.selectRow(2)  # 'B'; row 1 is already read
+        page.mark_read_button.click()
+        self.assertTrue(process_events_until(lambda: self.app.read_marks == [9]))
+        page.mark_all_read_button.click()
+        self.assertTrue(process_events_until(lambda: self.app.read_marks == [9, 7]))
+        row = SECTION_KEYS.index("nav_announcements")
+        self.assertEqual(self.window.sidebar.sections.item(row).text(), text("nav_announcements"))
+
     def test_calendar_page(self) -> None:
         """Today's events are labels in the grid; a kind can be hidden; other months are empty."""
         self.show_section("nav_calendar")
