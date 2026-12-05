@@ -1,7 +1,4 @@
-"""A page with the common header: title, summary line and the page actions.
-
-Pages not connected to the core yet are PendingPage (design.md section 13, Phase 6).
-"""
+"""A page with the common header: title, summary line and the page actions."""
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
@@ -15,8 +12,6 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-
-from aulari.texts import text
 
 MARGIN = 24
 CELL_PADDING = 16  # pixels added to the measured width of a table column
@@ -86,18 +81,6 @@ class Page(QWidget):
         """Show the summary line under the title (hidden when empty)."""
         self.summary.setText(content)
         self.summary.setVisible(bool(content))
-
-
-class PendingPage(Page):
-    """A page whose content comes in a later subphase: only the header and a note."""
-
-    def __init__(self, title: str, parent: QWidget | None = None) -> None:
-        """Create the header and a centred 'under construction' note."""
-        super().__init__(title, parent)
-        note = QLabel(text("page_pending"))
-        note.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        note.setEnabled(False)  # drawn in the style's dimmed text colour
-        self.body.addWidget(note, stretch=1)
 
 
 def read_only_table(headers: list[str]) -> QTableWidget:

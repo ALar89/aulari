@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from aulari import organizer
 from aulari.app import CampusApp
 from aulari.qt import theme
+from aulari.qt.badge import GoldBadge
 from aulari.qt.logo import LogoWidget
 from aulari.texts import text
 
@@ -43,6 +44,9 @@ SECTION_KEYS = [
     "nav_calendar",
 ]
 SUBMISSIONS_ROW = SECTION_KEYS.index("nav_submissions")
+NEWS_ROW = SECTION_KEYS.index("nav_news")
+ANNOUNCEMENTS_ROW = SECTION_KEYS.index("nav_announcements")
+BADGE_MARGIN = 6  # pixels between the 'New' badge and the right edge of its row
 SCHEME_SEPARATOR = "://"
 
 
@@ -121,6 +125,8 @@ class Sidebar(QWidget):
         self.campus.setAccessibleName(text("campus_selector_name"))
         self.sections = SectionList([text(key) for key in SECTION_KEYS])
         self.bottom = SectionList([text("nav_settings")])
+        self.news_badge = self._news_badge()
+        self.sections.setItemWidget(self.sections.item(NEWS_ROW), self.news_badge)
         self.account_campus = QLabel()
         self.account_campus.setEnabled(False)  # secondary text colour
         self.logout_button = QPushButton(text("logout_button"))
@@ -187,12 +193,38 @@ class Sidebar(QWidget):
         if url != self._app.settings.site_url:
             self.site_chosen.emit(url)
 
-    def set_submissions_count(self, count: int) -> None:
-        """Show the number of pending submissions after 'Submissions' (none for 0)."""
-        label = text("nav_submissions")
+    def _set_count(self, row: int, key: str, count: int) -> None:
+        """Show a number after a section name (none for 0)."""
+        label = text(key)
         if count > 0:
             label = f"{label}  ({count})"
-        self.sections.item(SUBMISSIONS_ROW).setText(label)
+        self.sections.item(row).setText(label)
+
+    def set_submissions_count(self, count: int) -> None:
+        """Show the number of pending submissions after 'Submissions'."""
+        self._set_count(SUBMISSIONS_ROW, "nav_submissions", count)
+
+    def set_announcements_count(self, count: int) -> None:
+        """Show the number of unread announcements after 'Announcements'."""
+        self._set_count(ANNOUNCEMENTS_ROW, "nav_announcements", count)
+
+    def set_news_new(self, new: bool) -> None:
+        """Show or hide the gold 'New' badge in the row of 'News'."""
+        self.news_badge.setVisible(new)
+
+    def _news_badge(self) -> QWidget:
+        """Return the 'New' badge, drawn over the right end of the News row.
+
+        It lets the clicks through, so the row is still selected as usual.
+        """
+        result = QWidget()
+        result.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        layout = QHBoxLayout(result)
+        layout.setContentsMargins(0, 0, BADGE_MARGIN, 0)
+        layout.addStretch(1)
+        layout.addWidget(GoldBadge(text("badge_new")), alignment=Qt.AlignmentFlag.AlignVCenter)
+        result.setVisible(False)
+        return result
 
     def set_busy(self, busy: bool) -> None:
         """Lock the campus selector and the log out button while a task runs."""

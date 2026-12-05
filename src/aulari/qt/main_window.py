@@ -25,9 +25,12 @@ from PySide6.QtWidgets import (
 from aulari.app import AppError, CampusApp, SyncResult
 from aulari.config import default_site_url
 from aulari.qt.login.login_screen import LoginScreen
-from aulari.qt.pages.base import Page, PendingPage
+from aulari.qt.pages.announcements_page import AnnouncementsPage
+from aulari.qt.pages.base import Page
+from aulari.qt.pages.calendar_page import CalendarPage
 from aulari.qt.pages.courses_page import CoursesPage
 from aulari.qt.pages.grades_page import GradesPage
+from aulari.qt.pages.news_page import NewsPage
 from aulari.qt.pages.settings_page import SettingsPage
 from aulari.qt.pages.submissions_page import SubmissionsPage
 from aulari.qt.session import Session
@@ -83,15 +86,21 @@ class MainWindow(QMainWindow):
         self.courses_page = CoursesPage(self.session)
         self.submissions_page = SubmissionsPage(self.session)
         self.grades_page = GradesPage(self.session)
+        self.news_page = NewsPage(self.session)
+        self.announcements_page = AnnouncementsPage(self.session)
+        self.calendar_page = CalendarPage(self.session)
         self.settings_page = SettingsPage(self.session)
         pages_by_key = {
             "nav_courses": self.courses_page,
+            "nav_news": self.news_page,
             "nav_submissions": self.submissions_page,
             "nav_grades": self.grades_page,
+            "nav_announcements": self.announcements_page,
+            "nav_calendar": self.calendar_page,
         }
         self.pages = QStackedWidget()
         for key in SECTION_KEYS:
-            self._add_page(pages_by_key.get(key) or PendingPage(text(key)))
+            self._add_page(pages_by_key[key])
         self._add_page(self.settings_page)
 
         self.sidebar.sections.currentRowChanged.connect(self._section_selected)
@@ -99,6 +108,8 @@ class MainWindow(QMainWindow):
         self.sidebar.site_chosen.connect(self._switch_site)
         self.sidebar.logout_requested.connect(self._logout)
         self.submissions_page.pending_count_changed.connect(self.sidebar.set_submissions_count)
+        self.announcements_page.unread_count_changed.connect(self.sidebar.set_announcements_count)
+        self.news_page.unseen_changed.connect(self.sidebar.set_news_new)
         self.courses_page.auto_sync_changed.connect(self._auto_sync_changed)
         settings = self.settings_page
         settings.logout_requested.connect(self._logout)
@@ -187,6 +198,8 @@ class MainWindow(QMainWindow):
         """Show the sidebar and the pages, and load the courses of the active campus."""
         self.sidebar.refresh_campus()
         self.sidebar.set_submissions_count(0)
+        self.sidebar.set_announcements_count(0)
+        self.sidebar.set_news_new(False)
         self.screens.setCurrentWidget(self.main_area)
         self.statusBar().setVisible(True)
         self.session.load_courses()

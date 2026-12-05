@@ -68,15 +68,19 @@ class CourseRow(QWidget):
         """Create the checkbox, the badges and, once synced, the folder buttons."""
         super().__init__(parent)
         self.choice = choice
-        self.check = QCheckBox(choice.fullname)
+        self.check = QCheckBox(organizer.name_without_code(choice.fullname))
         self.check.setChecked(choice.selected)
+        self.code = QLabel(choice.code)
+        self.code.setEnabled(False)  # secondary text colour
         self.syncing = QLabel(text("syncing_course"))
         self.syncing.setVisible(False)
         self.alias_button = None
         self.open_button = None
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 2, 0, 2)
-        layout.addWidget(self.check, stretch=1)
+        layout.addWidget(self.check)
+        layout.addWidget(self.code)
+        layout.addStretch(1)
         layout.addWidget(self.syncing)
         if choice.is_new:
             layout.addWidget(GoldBadge(text("badge_new")))

@@ -4,17 +4,21 @@ They run without a screen ('offscreen' platform) and are skipped if PySide6
 is not installed.
 """
 
+import dataclasses
 import functools
 import os
 import tempfile
 import threading
 import time
 import unittest
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-from aulari.app import AppError, CourseChoice
+from aulari import calendar_export
+from aulari.app import AppError, CalendarEntry, CourseChoice, NewsItem
 from aulari.config import Settings
+from aulari.extras import AnnouncementRow
 from aulari.moodle_client import InvalidTokenError
 from aulari.tasks import UnexpectedError
 from aulari.texts import text
@@ -28,7 +32,7 @@ try:
     from aulari.qt import theme
     from aulari.qt.badge import GoldBadge
     from aulari.qt.main_window import MIN_WIDTH, SECTION_KEYS, MainWindow
-    from aulari.qt.pages import submissions_page
+    from aulari.qt.pages import news_page, submissions_page
     from aulari.qt.primary_button import ChoiceButton, PrimaryButton
     from aulari.qt.session import Session, is_expired
     from aulari.qt.sidebar import SectionList, section_style
@@ -334,9 +338,25 @@ class FakeApp:
         self.saved_themes = []
         self.logged_in = logged_in
         self.courses = [
-            CourseChoice(1, "Algebra", is_new=False, selected=True),
+            CourseChoice(1, "Algebra [MO11111]", is_new=False, selected=True, code="MO11111"),
             CourseChoice(2, "Physics", is_new=False, selected=False),
         ]
+        now = datetime.now().astimezone()
+        self.news = [
+            NewsItem("ALG", "01 - Tema 1", "notes.pdf", False, now, None, seen=False),
+            NewsItem("ALG", "01 - Tema 1", "old.pdf", True, now - timedelta(days=10), None, True),
+        ]
+        self.seen_marks = 0
+        self.rows = [
+            AnnouncementRow(7, "ALG", "Exam", int(now.timestamp()), "https://x.test/d?d=7"),
+            AnnouncementRow(8, "ALG", "Welcome", int(now.timestamp()) - 99, "u", read=True),
+        ]
+        self.read_marks = []
+        self.entries = [
+            CalendarEntry(int(now.timestamp()), "ALG", "P1", calendar_export.KIND_SUBMISSION),
+            CalendarEntry(int(now.timestamp()), "ALG", "Quiz 1", calendar_export.KIND_QUIZ),
+        ]
+        self.exports = 0
         self.settings.selected_courses = [1]
 
     def is_logged_in(self) -> bool:
@@ -370,6 +390,43 @@ class FakeApp:
     def upcoming_deadlines(self, _courses: list) -> list:
         """There are no deadlines."""
         return []
+
+    def recent_news(self) -> list:
+        """Return the news items; all are seen after mark_news_seen()."""
+        result = list(self.news)
+        if self.seen_marks:
+            result = [dataclasses.replace(item, seen=True) for item in self.news]
+        return result
+
+    def mark_news_seen(self) -> None:
+        """Count the marks."""
+        self.seen_marks = self.seen_marks + 1
+
+    def news_file(self) -> None:
+        """There is no Novedades.txt."""
+        return None
+
+    def announcements(self, _courses: list) -> list:
+        """Return the announcements with the read marks applied."""
+        result = []
+        for row in self.rows:
+            result.append(
+                dataclasses.replace(row, read=row.read or row.discussion_id in self.read_marks)
+            )
+        return result
+
+    def mark_announcements_read(self, ids: list[int]) -> None:
+        """Remember the ids."""
+        self.read_marks.extend(ids)
+
+    def calendar_entries(self, _courses: list) -> list:
+        """Return the calendar entries."""
+        return list(self.entries)
+
+    def export_calendar_now(self) -> Path:
+        """Count the exports and return a path."""
+        self.exports = self.exports + 1
+        return Path("calendari.ics")
 
     def set_selection(self, course_ids: list[int]) -> None:
         """Remember the selection as CampusApp would."""
@@ -448,6 +505,64 @@ class MainWindowTests(unittest.TestCase):
         page = self.window.settings_page
         self.assertGreaterEqual(page.width(), page.minimumSizeHint().width())
         self.assertGreaterEqual(self.window.width(), MIN_WIDTH)
+
+    def show_section(self, key: str) -> None:
+        """Show the window and select a section; let its data arrive."""
+        self.window.show()
+        self.window.sidebar.sections.setCurrentRow(SECTION_KEYS.index(key))
+        process_events_until(lambda: not self.window.worker.is_busy())
+        QApplication.processEvents()
+
+    def test_course_row_shows_the_code_apart(self) -> None:
+        """The name is shown without its code, and the code next to it."""
+        page = self.window.courses_page
+        self.assertTrue(process_events_until(lambda: len(page._rows) == len(self.app.courses)))
+        self.assertEqual(page._rows[0].check.text(), "Algebra")
+        self.assertEqual(page._rows[0].code.text(), "MO11111")
+
+    def test_news_page(self) -> None:
+        """Groups by day, bold for unseen, the 'New' badge; marking as seen clears it."""
+        self.show_section("nav_news")
+        page = self.window.news_page
+        self.assertEqual(page.tree.topLevelItemCount(), 2)
+        self.assertEqual(page.tree.topLevelItem(0).text(0), text("news_today"))
+        self.assertTrue(page.tree.topLevelItem(0).child(0).font(0).bold())
+        self.assertFalse(self.window.sidebar.news_badge.isHidden())
+        page.filter_buttons[news_page.FILTER_VERSIONS].click()
+        self.assertEqual(page.tree.topLevelItemCount(), 1)
+        page.mark_seen_button.click()
+        self.assertTrue(process_events_until(self.window.sidebar.news_badge.isHidden))
+        self.assertEqual(self.app.seen_marks, 1)
+
+    def test_announcements_page(self) -> None:
+        """Unread ones are counted in the sidebar; opening one marks it as read."""
+        self.show_section("nav_announcements")
+        page = self.window.announcements_page
+        self.assertEqual(page.table.rowCount(), 2)
+        self.assertTrue(page.table.item(0, 0).text().startswith("●"))
+        row = SECTION_KEYS.index("nav_announcements")
+        self.assertTrue(self.window.sidebar.sections.item(row).text().endswith("(1)"))
+        with mock.patch("aulari.qt.pages.announcements_page.QDesktopServices") as desktop:
+            page._open_row(0, 0)
+        self.assertEqual(desktop.openUrl.call_args[0][0].toString(), "https://x.test/d?d=7")
+        self.assertTrue(process_events_until(lambda: self.app.read_marks == [7]))
+        self.assertEqual(self.window.sidebar.sections.item(row).text(), text("nav_announcements"))
+        page.unread_button.click()
+        self.assertEqual(page.table.rowCount(), 0)
+
+    def test_calendar_page(self) -> None:
+        """The month lists its events; a kind filter hides them; export reports the path."""
+        self.show_section("nav_calendar")
+        page = self.window.calendar_page
+        self.assertEqual(page.table.rowCount(), 2)
+        page.filter_buttons[calendar_export.KIND_QUIZ].click()
+        self.assertEqual(page.table.rowCount(), 1)
+        self.assertEqual(page.table.item(0, 3).text(), text("kind_submission"))
+        page.export_button.click()
+        self.assertTrue(process_events_until(lambda: self.app.exports == 1))
+        self.assertTrue(
+            process_events_until(lambda: self.window.statusBar().currentMessage() != "")
+        )
 
     def test_courses_page_saves_the_selection(self) -> None:
         """The course list shows the courses; ticking one saves the selection."""
@@ -540,6 +655,29 @@ class SubmissionStatusTests(unittest.TestCase):
         self.assertEqual(status_text(self.row("submitted", 1.5), "x", self.NOW), ("x", False))
         self.assertEqual(status_text(self.row("new", 30.5), "x", self.NOW), ("x", False))
         self.assertEqual(status_text(self.row("new", 0), "x", self.NOW), ("x", False))
+
+
+@unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")
+class NewsGroupTests(unittest.TestCase):
+    """Day groups and filters of the News page."""
+
+    def test_day_group(self) -> None:
+        """Today, yesterday, this week and earlier."""
+        today = date(2026, 12, 5)
+        cases = {0: "news_today", 1: "news_yesterday", 6: "news_this_week", 7: "news_earlier"}
+        for days, key in cases.items():
+            moment = datetime(2026, 12, 5, 10, 0) - timedelta(days=days)
+            self.assertEqual(news_page.day_group(moment, today), key)
+
+    def test_filter(self) -> None:
+        """'new' keeps new files, 'versions' new versions, 'all' both."""
+        now = datetime.now()
+        new_file = NewsItem("A", "", "a", False, now, None, False)
+        version = NewsItem("A", "", "b", True, now, None, False)
+        self.assertTrue(news_page.passes_filter(new_file, news_page.FILTER_NEW))
+        self.assertFalse(news_page.passes_filter(version, news_page.FILTER_NEW))
+        self.assertTrue(news_page.passes_filter(version, news_page.FILTER_VERSIONS))
+        self.assertTrue(news_page.passes_filter(new_file, news_page.FILTER_ALL))
 
 
 if __name__ == "__main__":
