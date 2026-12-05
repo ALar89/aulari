@@ -272,6 +272,8 @@
   "calendar_day_hint": "Fes clic en un dia del calendari per veure què hi ha.",
   "calendar_day_none": "No hi ha res aquest dia.",
   "calendar_open": "Obre al campus",
+  "calendar_sites": "Campus",
+  "calendar_sites_failed": "No s'ha pogut llegir el calendari de: {sites} (sense sessió, sense assignatures marcades o amb un error).",
   "grades_footnote": "Només es mostren les assignatures seleccionades. La nota final la publica el professor al campus.",
   "grades_detail": "Mostra el detall",
   "grades_pick_one": "Tria una assignatura de la llista.",

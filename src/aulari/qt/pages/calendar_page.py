@@ -5,7 +5,9 @@ with each event as a small label inside its day (submissions on a tint of
 the accent, quizzes outlined in the accent, other events on grey), and on
 the right the events of the chosen day in full (a click on a day or on one
 of its labels chooses it; today at first), the kinds to show and 'Export
-calendar'. Events are fetched the
+calendar'. With several saved campuses, 'Campus' chooses which others are
+shown next to the active one (their events come in the same grid). Events
+are fetched the
 first time the page is shown and after every sync, from 30 days ago to a
 year ahead (the same window as calendari.ics).
 """
@@ -32,12 +34,13 @@ from PySide6.QtWidgets import (
 )
 
 from aulari import calendar_export
-from aulari.app import CalendarEntry
+from aulari.app import CalendarData, CalendarEntry
 from aulari.organizer import to_local_time
 from aulari.qt import theme
 from aulari.qt.pages.base import Page, bold_label, card, note_label
 from aulari.qt.primary_button import PrimaryButton
 from aulari.qt.session import Session
+from aulari.qt.sidebar import campus_name
 from aulari.texts import current_language, text
 
 FILTER_KEYS = {
@@ -205,6 +208,7 @@ class CalendarPage(Page):
         self.selected_day = today
         self.chips: list[ChipLabel] = []
         self._day_widgets: list[QWidget] = []
+        self.site_boxes: dict[str, QCheckBox] = {}  # other campuses that can be shown
         self._cells: list[QWidget] = []
         self.set_summary(text("calendar_subtitle"))
 
@@ -230,6 +234,7 @@ class CalendarPage(Page):
         session.sync_finished.connect(self._invalidate)
         session.courses_changed.connect(self._invalidate)
         theme.on_scheme_change(self._scheme_changed)
+        session.worker.busy_changed.connect(self._set_busy)
         self._fill()
 
     # --- widgets -------------------------------------------------------
@@ -291,7 +296,9 @@ class CalendarPage(Page):
         self.export_button = PrimaryButton(text("calendar_export"))
         self.export_button.clicked.connect(self._export)
         export_layout.addWidget(self.export_button)
-        for panel in (show_card, export_card):
+        self.sites_card, self.sites_layout = card(text("calendar_sites"))
+        self.sites_card.setVisible(False)
+        for panel in (self.sites_card, show_card, export_card):
             panel.setFixedWidth(RIGHT_COLUMN_WIDTH)
             result.addWidget(panel)
         footnote = note_label(text("calendar_footnote"))
@@ -318,14 +325,56 @@ class CalendarPage(Page):
         self._loaded = True
         self.note.setText(text("loading"))
         self.note.setVisible(True)
-        task = functools.partial(self._session.app.calendar_entries, self._session.choices)
+        self._fill_sites()
+        task = functools.partial(self._session.app.calendar_of_sites, self._session.choices)
         self._session.run(task, self._loaded_entries)
 
-    def _loaded_entries(self, entries: object) -> None:
-        """Main thread: keep the events and draw the month."""
-        self._entries = list(entries)
+    def _loaded_entries(self, data: object) -> None:
+        """Main thread: keep the events, draw the month and name the campuses left out."""
+        if isinstance(data, CalendarData):
+            self._entries = list(data.entries)
+            if data.failed_sites:
+                names = ", ".join([campus_name(url) for url in data.failed_sites])
+                self.status_message.emit(text("calendar_sites_failed", sites=names))
         self.note.setVisible(False)
         self._fill()
+
+    # --- campuses ------------------------------------------------------
+
+    def _fill_sites(self) -> None:
+        """Show one box per saved campus: the active one always, the others as chosen."""
+        app = self._session.app
+        while self.sites_layout.count() > 1:  # keep the title
+            item = self.sites_layout.takeAt(1)
+            item.widget().hide()
+            item.widget().deleteLater()
+        self.site_boxes = {}
+        shown = set(app.calendar_sites())
+        for url in app.sites():
+            box = QCheckBox(campus_name(url))
+            if url == app.settings.site_url:
+                box.setChecked(True)
+                box.setEnabled(False)  # the active campus is always shown
+            else:
+                box.setChecked(url in shown)
+                box.toggled.connect(self._sites_changed)
+                self.site_boxes[url] = box
+            self.sites_layout.addWidget(box)
+        self.sites_card.setVisible(bool(self.site_boxes))
+
+    def _sites_changed(self, _checked: bool) -> None:
+        """Remember the campuses shown and fetch the events again."""
+        chosen = [url for url, box in self.site_boxes.items() if box.isChecked()]
+        try:
+            self._session.app.set_calendar_sites(chosen)
+        except OSError as error:
+            self.status_message.emit(str(error))
+        self.load()
+
+    def _set_busy(self, busy: bool) -> None:
+        """A task may switch campuses for a while: no campus change until it ends."""
+        for box in self.site_boxes.values():
+            box.setEnabled(not busy)
 
     # --- drawing -------------------------------------------------------
 
@@ -384,6 +433,8 @@ class CalendarPage(Page):
         name.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(kind, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(name)
+        if self.site_boxes and entry.site_url:
+            layout.addWidget(note_label(campus_name(entry.site_url)))
         link = campus_link(entry)
         if link is not None:
             button = QPushButton(text("calendar_open"))

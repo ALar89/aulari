@@ -52,6 +52,8 @@ class Settings:
     # Program the automatic sync task runs (D7); if Aulari now runs from another
     # place (installed instead of unzipped), the task is created again.
     auto_sync_program: str = ""
+    # Other saved sites whose events the Calendar page shows next to the active one.
+    calendar_sites: list[str] = field(default_factory=list)
     # Other academic year sites (RF19): dicts with site_url, user_id,
     # selected_courses, known_courses, year_folder, classified_courses and
     # other_spaces. The active site uses the fields above.
@@ -62,6 +64,14 @@ def _int_list(value: object) -> list[int] | None:
     """Return value as a list of ints, or None if it is not one."""
     result = None
     if isinstance(value, list) and all(isinstance(item, int) for item in value):
+        result = list(value)
+    return result
+
+
+def _text_list(value: object) -> list[str] | None:
+    """Return value as a list of strings, or None if it is not one."""
+    result = None
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
         result = list(value)
     return result
 
@@ -126,6 +136,7 @@ def settings_from_dict(data: dict) -> Settings:
         result.last_update_check = float(data["last_update_check"])
     result.auto_sync_program = _text(data.get("auto_sync_program"))
     result.theme = _one_of(data.get("theme"), THEMES)
+    result.calendar_sites = _text_list(data.get("calendar_sites")) or []
     if data.get("space_style") in organizer.SPACE_STYLES:
         result.space_style = data["space_style"]
     if isinstance(data.get("other_sites"), list):

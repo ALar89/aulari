@@ -849,8 +849,8 @@ class SitesTests(AppTestCase):
         self.assertEqual(self.app.settings.user_id, 42)
 
 
-class SyncAllTests(AppTestCase):
-    """run_sync_all(): every academic year, one after another."""
+class ThreeSitesTestCase(AppTestCase):
+    """2026-27 logged in, 2025-26 logged in and 2024-25 without courses."""
 
     def setUp(self) -> None:
         """2026-27 logged in with SO selected, plus 2025-26 and 2024-25 saved."""
@@ -867,6 +867,10 @@ class SyncAllTests(AppTestCase):
         self.empty = "https://moodle.example.test/2024-25"
         self.app.add_site(self.empty)
         self.app.switch_site(SITE)
+
+
+class SyncAllTests(ThreeSitesTestCase):
+    """run_sync_all(): every academic year, one after another."""
 
     def test_every_site_is_synced_and_active_site_restored(self) -> None:
         """Each site with a session and courses is synced into its own year folder."""
@@ -891,6 +895,27 @@ class SyncAllTests(AppTestCase):
         results = {item.site_url: item for item in self.app.run_sync_all()}
         self.assertEqual(results[self.old].skipped_key, "site_skipped_no_session")
         self.assertIsNotNone(results[SITE].result)
+
+
+class CalendarSitesTests(ThreeSitesTestCase):
+    """calendar_of_sites(): the active site plus the other sites shown with it."""
+
+    def test_only_the_active_site_by_default(self) -> None:
+        """Without other sites chosen, only the active one is asked."""
+        data = self.app.calendar_of_sites(self.app.list_courses())
+        self.assertEqual({entry.site_url for entry in data.entries}, {SITE})
+        self.assertEqual(data.failed_sites, [])
+
+    def test_other_sites_are_added_and_skipped(self) -> None:
+        """A chosen site with a session adds its events; one without courses is listed."""
+        self.app.set_calendar_sites([self.old, self.empty, SITE, "https://gone.test/x"])
+        self.assertEqual(self.app.calendar_sites(), [self.empty, self.old])
+        data = self.app.calendar_of_sites(self.app.list_courses())
+        self.assertEqual(sorted({entry.site_url for entry in data.entries}), [self.old, SITE])
+        self.assertEqual(data.failed_sites, [self.empty])
+        self.assertEqual(self.app.settings.site_url, SITE)
+        reopened = CampusApp(self.app.app_dir, client_factory=FakeClient)
+        self.assertEqual(reopened.calendar_sites(), [self.empty, self.old])
 
 
 class AutoSyncSettingTests(AppTestCase):

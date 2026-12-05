@@ -82,6 +82,15 @@ class CalendarEntry:
     name: str
     kind: str  # calendar_export.KIND_SUBMISSION, KIND_QUIZ or KIND_OTHER
     url: str = ""  # the activity on the campus, '' if the event has none
+    site_url: str = ""  # the campus of the event
+
+
+@dataclass
+class CalendarData:
+    """Events of the active site and of the other sites shown with it."""
+
+    entries: list[CalendarEntry] = field(default_factory=list)
+    failed_sites: list[str] = field(default_factory=list)  # skipped: no session or an error
 
 
 @dataclass(frozen=True)
@@ -145,6 +154,12 @@ SITE_ERRORS = (
 def _event_start(event: calendar_export.CalendarEvent) -> int:
     """Sort key: event start time."""
     result = event.timestart
+    return result
+
+
+def _entry_start(entry: CalendarEntry) -> int:
+    """Sort key: calendar entry start time."""
+    result = entry.timestart
     return result
 
 
@@ -1256,6 +1271,55 @@ class CampusApp:
                 for event in sorted(events, key=_event_start)
             ]
         return result
+
+    def calendar_sites(self) -> list[str]:
+        """Return the other saved sites shown in the calendar (the active one never is)."""
+        others = set(self.sites()) - {self.settings.site_url}
+        result = [url for url in self.settings.calendar_sites if url in others]
+        return result
+
+    def set_calendar_sites(self, site_urls: list[str]) -> None:
+        """Remember which other sites the calendar shows. Raises: OSError when saving."""
+        self.settings.calendar_sites = sorted(set(site_urls))
+        self.save()
+
+    def calendar_of_sites(self, courses: list[CourseChoice]) -> CalendarData:
+        """Return the events of the active site and of the other sites shown with it.
+
+        courses are those of the active site. Another site without a session,
+        without selected courses or with an error is skipped and listed; it
+        does not stop the others. Each event knows its site.
+
+        Raises: what calendar_entries() raises, for the active site only;
+        OSError if the settings cannot be saved when switching sites.
+        """
+        original = self.settings.site_url
+        result = CalendarData()
+        for entry in self.calendar_entries(courses):
+            result.entries.append(dataclasses.replace(entry, site_url=original))
+        others = self.calendar_sites()
+        try:
+            for site_url in others:
+                self.switch_site(site_url)
+                self._add_site_calendar(result)
+        finally:
+            self.switch_site(original)
+        result.entries.sort(key=_entry_start)
+        return result
+
+    def _add_site_calendar(self, data: CalendarData) -> None:
+        """Add the events of the active site to data, or list it if it cannot give them."""
+        site_url = self.settings.site_url
+        added = False
+        try:
+            if self.settings.selected_courses and self.is_logged_in():
+                for entry in self.calendar_entries(self._course_choices(remember=False)):
+                    data.entries.append(dataclasses.replace(entry, site_url=site_url))
+                added = True
+        except SITE_ERRORS as error:
+            logger.warning("Calendar of %s not available: %s", site_url, type(error).__name__)
+        if not added:
+            data.failed_sites.append(site_url)
 
     def export_calendar_now(self) -> Path:
         """Write calendari.ics again for the synced selected courses and return its path (D3).

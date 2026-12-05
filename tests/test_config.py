@@ -52,6 +52,7 @@ class SettingsFileTests(unittest.TestCase):
             known_courses=[1, 472, 1072],
             classified_courses=[1, 472],
             other_spaces=[1],
+            calendar_sites=["https://caronte.test"],
             first_run_notice_seen=True,
         )
         config.save_settings(self.app_dir, settings)

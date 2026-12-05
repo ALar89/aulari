@@ -16,7 +16,15 @@ from pathlib import Path
 from unittest import mock
 
 from aulari import calendar_export, updates
-from aulari.app import AppError, CalendarEntry, CourseChoice, NewsItem, SiteSyncResult, SyncResult
+from aulari.app import (
+    AppError,
+    CalendarData,
+    CalendarEntry,
+    CourseChoice,
+    NewsItem,
+    SiteSyncResult,
+    SyncResult,
+)
 from aulari.config import Settings
 from aulari.extras import AnnouncementRow, SubmissionRow
 from aulari.moodle_client import InvalidTokenError
@@ -382,10 +390,6 @@ class FakeApp:
         """Return whether there is a stored session (only one site here)."""
         return self.logged_in
 
-    def sites(self) -> list[str]:
-        """Return the only saved site."""
-        return [self.settings.site_url]
-
     def previous_site(self) -> str | None:
         """There is no other site to go back to."""
         return None
@@ -458,9 +462,22 @@ class FakeApp:
         else:
             self.done_marks.difference_update(ids)
 
-    def calendar_entries(self, _courses: list) -> list:
-        """Return the calendar entries."""
-        return list(self.entries)
+    def calendar_of_sites(self, _courses: list) -> CalendarData:
+        """Return the calendar entries; the other campuses chosen are listed as failed."""
+        return CalendarData(list(self.entries), list(self.settings.calendar_sites))
+
+    def sites(self) -> list[str]:
+        """Return the saved campuses."""
+        urls = [site["site_url"] for site in self.settings.other_sites]
+        return sorted([self.settings.site_url, *urls])
+
+    def calendar_sites(self) -> list[str]:
+        """Return the other campuses shown in the calendar."""
+        return list(self.settings.calendar_sites)
+
+    def set_calendar_sites(self, site_urls: list[str]) -> None:
+        """Remember the other campuses shown in the calendar."""
+        self.settings.calendar_sites = sorted(site_urls)
 
     def export_calendar_now(self) -> Path:
         """Count the exports and return a path."""
@@ -787,6 +804,20 @@ class MainWindowTests(unittest.TestCase):
         QTest.mouseClick(cells[0], Qt.MouseButton.LeftButton)
         self.assertEqual(page.selected_day, other)
         self.assertEqual(page._day_widgets[0].text(), text("calendar_day_none"))
+
+    def test_calendar_other_campuses(self) -> None:
+        """With another saved campus, a box shows it too; one left out is named."""
+        other = "https://caronte.test"
+        self.app.settings.other_sites = [{"site_url": other}]
+        self.show_section("nav_calendar")
+        page = self.window.calendar_page
+        page.load()
+        self.assertTrue(process_events_until(lambda: other in page.site_boxes))
+        self.assertFalse(page.sites_card.isHidden())
+        page.site_boxes[other].setChecked(True)
+        self.assertEqual(self.app.settings.calendar_sites, [other])
+        status = self.window.statusBar()
+        self.assertTrue(process_events_until(lambda: "caronte.test" in status.currentMessage()))
 
     def test_campus_link_only_for_web_addresses(self) -> None:
         """'Open on the campus' only follows http and https links."""

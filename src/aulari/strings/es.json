@@ -272,6 +272,8 @@
   "calendar_day_hint": "Pulsa un día del calendario para ver lo que hay.",
   "calendar_day_none": "No hay nada este día.",
   "calendar_open": "Abrir en el campus",
+  "calendar_sites": "Campus",
+  "calendar_sites_failed": "No se ha podido leer el calendario de: {sites} (sin sesión, sin asignaturas marcadas o con un error).",
   "grades_footnote": "Solo se muestran las asignaturas seleccionadas. La nota final la publica el profesor en el campus.",
   "grades_detail": "Ver detalle",
   "grades_pick_one": "Elige una asignatura de la lista.",

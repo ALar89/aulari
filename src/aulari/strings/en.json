@@ -272,6 +272,8 @@
   "calendar_day_hint": "Click a day of the calendar to see what is on it.",
   "calendar_day_none": "Nothing on this day.",
   "calendar_open": "Open on the campus",
+  "calendar_sites": "Campuses",
+  "calendar_sites_failed": "Could not read the calendar of: {sites} (no session, no ticked subjects or an error).",
   "grades_footnote": "Only the selected courses are shown. The final grade is published by the teacher on the campus.",
   "grades_detail": "Show detail",
   "grades_pick_one": "Pick a course in the list.",
