@@ -615,6 +615,18 @@ class MainWindowTests(unittest.TestCase):
         self.assertEqual(dialog.count.text(), text("organize_count", subjects=1, others=2))
         dialog.deleteLater()
 
+    def test_choice_buttons_never_become_the_default(self) -> None:
+        """With the focus on a row's button, 'Save' stays the default (macOS paints it blue)."""
+        dialog = OrganizeCoursesDialog(self.app.courses)
+        dialog.show()
+        dialog.other_buttons[1].setFocus()
+        QApplication.processEvents()
+        self.assertFalse(dialog.other_buttons[1].autoDefault())
+        self.assertFalse(dialog.other_buttons[1].isDefault())
+        self.assertTrue(dialog.save_button.isDefault())
+        dialog.close()
+        dialog.deleteLater()
+
     def test_first_connection_dialog(self) -> None:
         """Courses never organized: the dialog opens once and 'Decide later' keeps the proposal."""
         app = FakeApp()

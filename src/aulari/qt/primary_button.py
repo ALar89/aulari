@@ -60,9 +60,15 @@ class ChoiceButton(QPushButton):
     """
 
     def __init__(self, label: str, parent: QWidget | None = None) -> None:
-        """Create the button; its colours follow its checked state."""
+        """Create the button; its colours follow its checked state.
+
+        It is never a dialog's default button: in a dialog the button with
+        the focus would become it, and macOS paints the default button blue
+        whether it is checked or not.
+        """
         super().__init__(label, parent)
         self.setCheckable(True)
+        self.setAutoDefault(False)
         self.toggled.connect(self._apply_colors)
         theme.on_scheme_change(self._scheme_changed)
 
