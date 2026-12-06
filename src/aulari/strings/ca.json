@@ -158,6 +158,7 @@
   "auto_sync_on": "Sincronització automàtica activada ({label}, i en iniciar la sessió).",
   "auto_sync_off": "Sincronització automàtica desactivada.",
   "error_scheduler": "No s'ha pogut programar la sincronització automàtica.",
+  "error_app_location": "Per a la sincronització automàtica, mou Aulari a la carpeta Aplicacions i obre-la des d'allà (no des de la imatge de disc ni des de Baixades).",
   "notice_title": "Aulari: hi ha novetats al campus.",
   "notice_new_files": "{count} fitxers nous",
   "notice_new_versions": "{count} versions noves",

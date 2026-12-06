@@ -11,11 +11,20 @@ rights). The timer fires 2 minutes after logging in and at fixed hours of
 the day (Persistent=true runs a time missed while the computer was off or
 asleep). background.py skips a run if the last one is too recent.
 
+macOS (D14, ported from pull request #10 by wilantr0): a per-user launchd
+agent in ~/Library/LaunchAgents, loaded with 'launchctl bootstrap gui/<uid>'
+(no administrator rights). It runs when the user logs in (RunAtLoad) and at
+the same fixed hours as on Linux (StartCalendarInterval: a time missed while
+the Mac was asleep runs when it wakes up). The program must stay where it
+is, so a copy run from the disk image or from a temporary App Translocation
+folder is refused.
+
 The command runner is a parameter so tests never touch the real scheduler.
 """
 
 import getpass
 import os
+import plistlib
 import secrets
 import subprocess
 import sys
@@ -42,17 +51,29 @@ SERVICE_NAME = f"{UNIT_NAME}.service"
 # systemd would read these characters in a command as quotes, escapes,
 # %-specifiers or variables; a program path with any of them is refused.
 UNSAFE_UNIT_CHARS = frozenset('"\\%$\n')
+# macOS
+LAUNCHCTL = "launchctl"
+# The app's bundle id (aulari.spec, D8) plus ".sync"; also the .plist file name.
+LAUNCH_AGENT_LABEL = "io.github.alar89.aulari.sync"
+# A program here disappears: the mounted disk image, or the read-only copy
+# macOS runs when a downloaded app was not moved (App Translocation).
+TEMPORARY_APP_PREFIX = "/Volumes/"
+TRANSLOCATION_MARK = "/AppTranslocation/"
 
 Runner = Callable[[list[str]], subprocess.CompletedProcess]
 
 
 class SchedulerError(Exception):
-    """schtasks.exe or systemctl failed; the message has its output (no secrets in it)."""
+    """The system scheduler failed; the message has its output (no secrets in it)."""
+
+
+class AppLocationError(SchedulerError):
+    """macOS: the app runs from a place that disappears, so it cannot be scheduled."""
 
 
 def auto_sync_supported() -> bool:
-    """Return True if this system has automatic sync (D7): Windows and Linux, not macOS (D14)."""
-    result = sys.platform in ("win32", "linux")
+    """Return True if this system has automatic sync (D7): Windows, Linux and macOS."""
+    result = sys.platform in ("win32", "linux", "darwin")
     return result
 
 
@@ -175,6 +196,8 @@ def enable(hours: int, runner: Runner = run_command, start: datetime | None = No
     """
     if sys.platform == "linux":
         _enable_systemd(hours, runner)
+    elif sys.platform == "darwin":
+        _enable_launchd(hours, runner)
     else:
         program, arguments = background_command()
         xml = task_xml(hours, program, arguments, current_user(), start or datetime.now())
@@ -189,12 +212,16 @@ def enable(hours: int, runner: Runner = run_command, start: datetime | None = No
 
 
 def is_enabled(runner: Runner = run_command) -> bool:
-    """Return True if the automatic sync task exists (on Linux: the timer is enabled).
+    """Return True if the automatic sync task exists.
 
-    Raises: OSError if systemctl is missing (Linux).
+    On Linux the timer must be enabled; on macOS the agent must be loaded.
+
+    Raises: OSError if systemctl or launchctl is missing.
     """
     if sys.platform == "linux":
         arguments = [SYSTEMCTL, "--user", "is-enabled", TIMER_NAME]
+    elif sys.platform == "darwin":
+        arguments = [LAUNCHCTL, "print", launch_agent_target()]
     else:
         arguments = [SCHTASKS, "/Query", "/TN", TASK_NAME]
     result = runner(arguments).returncode == 0
@@ -204,11 +231,13 @@ def is_enabled(runner: Runner = run_command) -> bool:
 def disable(runner: Runner = run_command) -> None:
     """Delete the automatic sync task if it exists.
 
-    Raises: SchedulerError if schtasks or systemctl fails to delete an
-    existing task; OSError if a unit file cannot be deleted (Linux).
+    Raises: SchedulerError if schtasks, systemctl or launchctl fails to
+    delete an existing task; OSError if a unit or agent file cannot be deleted.
     """
     if sys.platform == "linux":
         _disable_systemd(runner)
+    elif sys.platform == "darwin":
+        _disable_launchd(runner)
     elif is_enabled(runner):
         _check(runner([SCHTASKS, "/Delete", "/TN", TASK_NAME, "/F"]))
 
@@ -306,3 +335,102 @@ def _disable_systemd(runner: Runner) -> None:
         (folder / TIMER_NAME).unlink()
         (folder / SERVICE_NAME).unlink(missing_ok=True)
         _systemctl(["daemon-reload"], runner)
+
+
+# --- macOS: launchd user agent -----------------------------------------
+
+
+def launch_agent_dir() -> Path:
+    """Return the folder of the user's own launchd agents (~/Library/LaunchAgents)."""
+    result = Path.home() / "Library" / "LaunchAgents"
+    return result
+
+
+def launch_agent_path() -> Path:
+    """Return the agent file (its name is the label, as launchd expects)."""
+    result = launch_agent_dir() / f"{LAUNCH_AGENT_LABEL}.plist"
+    return result
+
+
+def launch_domain() -> str:
+    """Return the launchd domain of the logged-in user's session (gui/<uid>)."""
+    result = f"gui/{os.getuid()}"
+    return result
+
+
+def launch_agent_target() -> str:
+    """Return the service target of the agent (gui/<uid>/<label>)."""
+    result = f"{launch_domain()}/{LAUNCH_AGENT_LABEL}"
+    return result
+
+
+def check_app_location(program: str) -> None:
+    """Refuse a program that runs from the disk image or an App Translocation folder.
+
+    Raises: AppLocationError if the program would disappear after this run.
+    """
+    if program.startswith(TEMPORARY_APP_PREFIX) or TRANSLOCATION_MARK in program:
+        raise AppLocationError(f"The app runs from a temporary place: {program}")
+
+
+def launch_agent_plist(hours: int, program_arguments: list[str]) -> bytes:
+    """Return the agent: when the user logs in and every 'hours' hours of the day.
+
+    The hours are fixed (00:00, 06:00, ...), as on Linux; launchd runs a time
+    missed while the Mac was asleep when it wakes up. RunAtLoad covers the
+    times missed while it was off. The arguments are a list, so the program
+    path needs no quoting.
+
+    Raises: ValueError if hours is not one of ALLOWED_HOURS.
+    """
+    if hours not in ALLOWED_HOURS:
+        raise ValueError(f"Unsupported interval: {hours} hours")
+    times = [{"Hour": hour, "Minute": 0} for hour in range(0, 24, hours)]
+    agent = {
+        "Label": LAUNCH_AGENT_LABEL,
+        "ProgramArguments": program_arguments,
+        "RunAtLoad": True,
+        "StartCalendarInterval": times,
+        # Only in the desktop session, where the notice window can be shown.
+        "LimitLoadToSessionType": "Aqua",
+        # Lower priority: the sync never competes with what the user is doing.
+        "ProcessType": "Background",
+    }
+    result = plistlib.dumps(agent)
+    return result
+
+
+def _launchctl(arguments: list[str], runner: Runner) -> None:
+    """Run launchctl with arguments.
+
+    Raises: SchedulerError if it fails; OSError if launchctl is missing.
+    """
+    _check(runner([LAUNCHCTL, *arguments]))
+
+
+def _enable_launchd(hours: int, runner: Runner) -> None:
+    """Write the agent and load it, replacing a loaded older one.
+
+    Raises: ValueError, SchedulerError (AppLocationError for a temporary
+    place) or OSError (see enable()).
+    """
+    program, arguments = background_command()
+    check_app_location(program)
+    content = launch_agent_plist(hours, [program, *arguments.split()])
+    if is_enabled(runner):
+        _launchctl(["bootout", launch_agent_target()], runner)
+    folder = launch_agent_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    with launch_agent_path().open("wb") as agent_file:
+        agent_file.write(content)
+    _launchctl(["bootstrap", launch_domain(), str(launch_agent_path())], runner)
+
+
+def _disable_launchd(runner: Runner) -> None:
+    """Unload the agent if it is loaded, then delete its file (if it exists).
+
+    Raises: SchedulerError if launchctl fails; OSError if the file cannot be deleted.
+    """
+    if is_enabled(runner):
+        _launchctl(["bootout", launch_agent_target()], runner)
+    launch_agent_path().unlink(missing_ok=True)

@@ -119,11 +119,11 @@ class SyncAllTextTests(unittest.TestCase):
 
 
 class AutoSyncSupportTests(unittest.TestCase):
-    """Automatic sync exists on Windows and Linux, not on macOS (D14)."""
+    """Automatic sync exists on Windows, Linux and macOS (D7, D14), nowhere else."""
 
     def test_supported_systems(self) -> None:
-        """Windows and Linux have automatic sync; macOS does not."""
-        expected = {"win32": True, "linux": True, "darwin": False}
+        """Windows, Linux and macOS have automatic sync; another system does not."""
+        expected = {"win32": True, "linux": True, "darwin": True, "freebsd14": False}
         for platform, supported in expected.items():
             with mock.patch("aulari.scheduler.sys.platform", platform):
                 self.assertEqual(scheduler.auto_sync_supported(), supported, platform)

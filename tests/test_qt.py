@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-from aulari import calendar_export, updates
+from aulari import calendar_export, scheduler, updates
 from aulari.app import (
     AppError,
     CalendarData,
@@ -867,6 +867,29 @@ class MainWindowTests(unittest.TestCase):
         self.assertEqual(self.app.settings.selected_courses, [1, 2])
         page._rows[0].check.setChecked(False)
         self.assertEqual(self.app.settings.selected_courses, [2])
+
+    def turn_auto_sync_on(self, page: object, error: Exception) -> mock.Mock:
+        """Tick automatic sync on a page while enabling fails; return the mocked warning."""
+        self.app.set_auto_sync = mock.Mock(side_effect=error)
+        self.app.settings.auto_sync_hours = 0
+        with mock.patch("aulari.qt.dialogs.QMessageBox.warning") as warning:
+            page.auto_check.setChecked(True)
+        self.assertFalse(page.auto_check.isChecked())
+        return warning
+
+    def test_app_location_error_opens_a_dialog(self) -> None:
+        """macOS: 'move Aulari to Applications' is shown in a dialog on both pages."""
+        for page in (self.window.courses_page, self.window.settings_page):
+            warning = self.turn_auto_sync_on(page, scheduler.AppLocationError("temporary"))
+            warning.assert_called_once()
+            self.assertEqual(warning.call_args.args[2], text("error_app_location"))
+
+    def test_other_scheduler_errors_stay_in_the_status_line(self) -> None:
+        """Any other scheduler error is only written in the status line."""
+        warning = self.turn_auto_sync_on(
+            self.window.courses_page, scheduler.SchedulerError("refused")
+        )
+        warning.assert_not_called()
 
     def test_submissions_count_in_the_sidebar(self) -> None:
         """The pending count follows 'Submissions'; zero shows nothing."""
