@@ -8,3 +8,7 @@ pyinstaller
 # PyInstaller needs it on macOS only; listed here so this Windows-compiled
 # lock also pins it (pure Python, never bundled in the executable).
 macholib
+# Lays out the window of the macOS disk image (packaging/make_dmg.sh, pull
+# request #11). Pure Python, never bundled in the app; listed without a
+# platform marker for the same reason as macholib.
+dmgbuild
