@@ -320,6 +320,7 @@ Todas las funciones responden a un estudiante en e-aules:
 ### Versión 0.9.1: macOS con Qt (2026-12-06, rama `macos-0.10`)
 
 - **Publicada como 0.9.1 y no como 0.10** (decidido por el usuario el 2026-12-06): todo se une a `main` y `build-macos` vuelve a `release.yml`, aunque nadie lo ha probado aún en un Mac (solo los tests y las compilaciones en los Mac de GitHub, Apple Silicon e Intel). El README lo avisa y remite a la 0.8.1; si algo falla, se corrige en la siguiente versión.
+- **0.9.2** (2026-12-06): la 0.9.1 salió sin Linux, porque el paso nuevo de licencias tomó por bibliotecas de Ubuntu los enlaces simbólicos a las de Qt (`libQt6*`, ICU, shiboken6, que viven en `PySide6/` y `shiboken6/`). `add_system_licenses.py` ya los salta; comprobado en GitHub con una rama temporal: 82 paquetes de Ubuntu con su licencia.
 
 - Se portan a Qt las PR de wilantr0 (abiertas sobre la 0.8.1 con Tkinter), con su crédito como coautor en cada commit.
 - **Intel y Apple Silicon** (decidido por el usuario el 2026-12-06): la versión para Mac publica dos `.dmg`, `macos-arm64` y `macos-x86_64` (`macos-15-intel` en GitHub Actions). El Mac de pruebas del usuario es un Intel Core i5 con macOS Sequoia 15.8.3.
