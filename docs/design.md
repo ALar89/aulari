@@ -246,7 +246,7 @@ Todas las funciones responden a un estudiante en e-aules:
 
 - Repositorio público: https://github.com/ALar89/aulari. Etiqueta `v0.1.0` → flujo Release en verde (≈2 min): `Aulari-v0.1.0-windows.zip` (18 MB) y su `.sha256` (`a9ca1071…a24d3a`), con atestación de procedencia comprobada en la API de GitHub.
 - Dependabot propuso subir `actions/checkout` y `actions/setup-python` a v7 y `attest-build-provenance` a v4; aceptadas. Las tres tocaban `ci.yml` y `release.yml`, así que tras la primera hubo que pedir `@dependabot rebase`. La atestación con v4 se comprobará en la próxima versión.
-- Pendiente: solicitar la firma de código a SignPath Foundation.
+- Firma de código con SignPath Foundation: preparada el 2026-12-06. Los dos README tienen la sección «Code signing policy» que pide el formulario (frase obligatoria, papeles del equipo, privacidad). La solicitud la envía el usuario en https://signpath.org/apply (datos personales, condiciones y reCAPTCHA). Riesgo: el formulario pide pruebas de «reputación» y Aulari es reciente (50 descargas, 0 estrellas el 2026-12-06). Una vez aceptada, la firma se añade al trabajo de Windows de `release.yml`.
 
 ### Versión 0.2.0 (verificado el 2026-11-07)
 

@@ -146,6 +146,17 @@ On Linux, automatic sync uses a systemd user timer: `~/.config/systemd/user/aula
 - Honest identification: requests carry the `Aulari/<version>` User-Agent; the app does not pretend to be the official Moodle app.
 - Limits you should know: the system credential store (Windows Credential Manager, macOS Keychain, Secret Service keyring on Linux) protects the token from plain-text copies and backups, but not from malware running as your own user. On some sites (e-aules included) students cannot revoke the token from their profile; it expires by itself after a while.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Aulari has applied to the SignPath Foundation program; until it is accepted, the releases are not signed.
+
+- Committers and reviewers: [ALar89](https://github.com/ALar89). Changes from other people arrive as pull requests and are reviewed before they are merged.
+- Approvers: [ALar89](https://github.com/ALar89), who approves each signing request.
+- Every release is built on GitHub Actions from the tagged source code (`.github/workflows/release.yml`), never on a personal computer, and is published with its SHA-256 and a build provenance attestation.
+- Privacy: Aulari only connects to the Moodle site you sign in to, and once a day to GitHub to check for a new version, which can be turned off. It sends no telemetry. See [Security and privacy](#security-and-privacy).
+
 ## Personal use only
 
 The material of your courses belongs to its authors and is for enrolled students. Aulari is meant to make **your own** copy easier to keep in order. Do not share or publish downloaded material.
