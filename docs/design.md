@@ -319,7 +319,7 @@ Todas las funciones responden a un estudiante en e-aules:
 
 ### Versión 0.9.0 (en preparación, 2026-12-06)
 
-- Primera versión con la interfaz Qt (Fase 6.1–6.5, confirmadas por el usuario en Windows y en Ubuntu). La interfaz Tkinter sigue disponible con `--tk` hasta la 6.7.
+- Primera versión con la interfaz Qt (Fase 6.1–6.5, confirmadas por el usuario en Windows y en Ubuntu). La interfaz Tkinter se retiró antes de publicar (6.7, decidido por el usuario el 2026-12-06): `src/aulari/ui/` y `--tk` borrados, los cuatro módulos que usa Qt (`summary`, `messages`, `url_handler`, `login_handoff`) pasan a `src/aulari/`, y el ejecutable ya no lleva Tcl/Tk (carpeta de Windows: 73 MB, antes 82; arranque, retorno del navegador y modo en segundo plano comprobados).
 - **Solo Windows y Linux** (decidido por el usuario el 2026-12-06): el trabajo `build-macos` de `release.yml` está desactivado (`if: false`) porque la interfaz Qt no se ha probado en un Mac (D14). Vuelve en la 0.10. Los tests siguen pasando en macOS en `ci.yml`. Los README remiten a la 0.8.1 para Mac.
 
 ### Fase 6.5: empaquetado con Qt (2026-12-05)
@@ -395,7 +395,7 @@ Todas las funciones responden a un estudiante en e-aules:
     6. **macOS (D14):** investigación y, si se decide, implementación con las pruebas descritas.
 
     Las subfases 1 a 5 se hacen y se prueban en **Windows y Linux**. En macOS, mientras tanto, solo se exige que la compilación y los tests de GitHub Actions sigan en verde.
-    7. **Retirar Tkinter** cuando el usuario confirme que la versión Qt lo cubre todo.
+    7. **Retirar Tkinter** cuando el usuario confirme que la versión Qt lo cubre todo. **Hecho el 2026-12-06**, antes de la 0.9.0; queda la 6.6 (macOS) para la 0.10.
 
 ## 14. Fuera de alcance v1
 

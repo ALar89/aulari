@@ -43,7 +43,8 @@ a = Analysis(
     hiddenimports=hiddenimports,
     # Aulari uses QtCore, QtGui, QtWidgets and QtSvg; QtNetwork comes in only as a
     # dependency PyInstaller guesses, with its TLS plugins and OpenSSL copy.
-    excludes=["unittest", "pydoc", "PySide6.QtNetwork"],
+    # tkinter (with Tcl/Tk): the Tkinter interface was removed in Phase 6.7.
+    excludes=["unittest", "pydoc", "tkinter", "PySide6.QtNetwork"],
     noarchive=False,
 )
 # Qt files Aulari never uses: the software OpenGL fallback (the widgets do

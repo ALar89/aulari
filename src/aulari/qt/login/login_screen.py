@@ -29,17 +29,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aulari import auth, organizer
+from aulari import auth, organizer, url_handler
 from aulari.app import AppError, CampusApp
 from aulari.config import default_site_url
+from aulari.login_handoff import HandoffServer
+from aulari.messages import error_message
 from aulari.qt.login.tutorial_dialog import TutorialDialog
 from aulari.qt.logo import LogoWidget
 from aulari.qt.primary_button import PrimaryButton
 from aulari.qt.worker import Worker
 from aulari.texts import text
-from aulari.ui import url_handler
-from aulari.ui.login_handoff import HandoffServer
-from aulari.ui.messages import error_message
 
 CARD_WIDTH = 400
 CARD_MARGIN = 32

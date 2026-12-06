@@ -28,8 +28,8 @@ from aulari.qt import theme
 from aulari.qt.pages.base import Page, fit_columns, note_label, read_only_table
 from aulari.qt.primary_button import ChoiceButton
 from aulari.qt.session import Session
+from aulari.summary import submission_rows
 from aulari.texts import text
-from aulari.ui.summary import submission_rows
 
 SUBMITTED = "submitted"
 DUE_SOON_DAYS = 7

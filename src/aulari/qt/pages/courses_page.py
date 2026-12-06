@@ -32,15 +32,15 @@ from PySide6.QtWidgets import (
 
 from aulari import organizer
 from aulari.app import CourseChoice
+from aulari.messages import error_message
 from aulari.qt.badge import GoldBadge
 from aulari.qt.pages.base import Page, bold_label, card, note_label
 from aulari.qt.primary_button import PrimaryButton
 from aulari.qt.session import Session
 from aulari.scheduler import ALLOWED_HOURS, SchedulerError, auto_sync_supported
+from aulari.summary import deadline_line
 from aulari.sync import Progress
 from aulari.texts import text
-from aulari.ui.messages import error_message
-from aulari.ui.summary import deadline_line
 
 RIGHT_COLUMN_WIDTH = 288
 FOLDER_ICON_SIZE = 16

@@ -13,9 +13,9 @@ import threading
 from PySide6.QtCore import QObject, Signal
 
 from aulari.app import AppError, CampusApp, CourseChoice
+from aulari.messages import error_message
 from aulari.moodle_client import InvalidTokenError
 from aulari.qt.worker import Worker
-from aulari.ui.messages import error_message
 
 
 def is_expired(error: Exception) -> bool:

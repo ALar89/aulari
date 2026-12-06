@@ -1,10 +1,9 @@
 """Write THIRD_PARTY_LICENSES with the licenses of everything shipped in Aulari.exe.
 
 Covers the runtime packages pinned in requirements.txt (Qt for Python
-among them), the Python runtime, Tcl/Tk (used by tkinter) and the
-PyInstaller bootloader. License texts are
-read from the installed distributions, so run it with the dev environment
-active, from the project folder:
+among them), the Python runtime and the PyInstaller bootloader. License
+texts are read from the installed distributions, so run it with the dev
+environment active, from the project folder:
 
     python packaging/make_third_party_licenses.py
 
@@ -34,9 +33,6 @@ PYTHON_LICENSE_DIR = (
 )
 EXTRA_FILES = [
     ("Python", PYTHON_LICENSE_DIR / "LICENSE.txt"),
-    # Tcl and Tk share the same license. A copy is kept here because the Python
-    # on the GitHub runner does not ship it (seen on 2026-12-02).
-    ("Tcl/Tk", LOCAL_LICENSES / "tcl-tk.txt"),
 ]
 
 

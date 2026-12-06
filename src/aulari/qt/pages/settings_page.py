@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
 from aulari import PROJECT_URL, __version__, organizer
 from aulari.app import AppError, CampusApp
 from aulari.config import THEMES
+from aulari.messages import error_message
 from aulari.qt import theme
 from aulari.qt.organize_dialog import OrganizeCoursesDialog
 from aulari.qt.pages.base import Page, bold_label, card, note_label
@@ -44,7 +45,6 @@ from aulari.qt.session import Session
 from aulari.qt.sidebar import campus_name
 from aulari.scheduler import ALLOWED_HOURS, SchedulerError, auto_sync_supported
 from aulari.texts import LANGUAGES, current_language, text
-from aulari.ui.messages import error_message
 
 # Theme setting -> text key of its name, in the order shown.
 THEME_KEYS = {"": "theme_system", "light": "theme_light", "dark": "theme_dark"}

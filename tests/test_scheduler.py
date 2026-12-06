@@ -7,7 +7,6 @@ fake runner that only records the commands.
 import json
 import subprocess
 import tempfile
-import tkinter as tk
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -19,10 +18,9 @@ from aulari.app import AppError, CampusApp, SiteSyncResult, SyncResult
 from aulari.background import BackgroundOutcome
 from aulari.config import Settings
 from aulari.extras import Announcement
+from aulari.summary import notice_text
 from aulari.sync import SyncSummary
 from aulari.texts import text
-from aulari.ui.notice import NoticeWindow
-from aulari.ui.summary import notice_text
 
 NS = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
 DAY = 24 * 3600
@@ -219,7 +217,7 @@ class StateFileTests(unittest.TestCase):
 
 
 class NoticeTests(unittest.TestCase):
-    """notice_text() and NoticeWindow."""
+    """notice_text() (the Qt notice window is tested in test_qt)."""
 
     def test_notice_text(self) -> None:
         """The message lists what is new and which sessions expired."""
@@ -229,19 +227,6 @@ class NoticeTests(unittest.TestCase):
         self.assertIn(text("notice_announcements", count=1), message)
         self.assertNotIn(text("notice_new_versions", count=0), message)
         self.assertIn(text("notice_session_expired", site="2025-26"), message)
-
-    def test_window_opens_app(self) -> None:
-        """The 'open' button launches the app command and closes the notice."""
-        try:
-            root = tk.Tk()
-        except tk.TclError:
-            self.skipTest("No display available for Tkinter")
-        launched = []
-        root.withdraw()
-        notice = NoticeWindow(root, "Aulari: 3 fitxers nous.", ["aulari.exe"], launched.append)
-        self.assertEqual(notice.label.cget("text"), "Aulari: 3 fitxers nous.")
-        notice._open()
-        self.assertEqual(launched, [["aulari.exe"]])
 
 
 if __name__ == "__main__":

@@ -1,24 +1,16 @@
-"""Build the user-facing texts of a sync result (no tkinter, so it is testable)."""
+"""Build the user-facing texts of sync results, tables and notices (no Qt, so it is testable)."""
 
-from aulari.app import CourseChoice, Deadline, SiteSyncResult, SyncResult
+from aulari.app import Deadline, SiteSyncResult, SyncResult
 from aulari.background import BackgroundOutcome
-from aulari.extras import Announcement, CourseGrade, GradeItem, SubmissionRow
+from aulari.extras import GradeItem, SubmissionRow
 from aulari.log_filter import redact
+from aulari.messages import error_message
 from aulari.organizer import site_label, to_local_time
 from aulari.sync import Progress
 from aulari.texts import text
-from aulari.ui.messages import error_message
 
 MAX_ERRORS_SHOWN = 5
 NEWLINE = "\n"
-
-
-def course_label(choice: CourseChoice) -> str:
-    """Return the text next to a course checkbox, marking new courses (RF3)."""
-    result = choice.fullname
-    if choice.is_new:
-        result = f"{result}  {text('course_new_tag')}"
-    return result
 
 
 def progress_text(report: Progress) -> str:
@@ -117,14 +109,6 @@ def _date(timestamp: int) -> str:
     return result
 
 
-def announcement_rows(announcements: list[Announcement]) -> tuple[list[tuple[str, ...]], list[str]]:
-    """Return (table rows, messages) for the announcements window (RF16)."""
-    rows = [(_date(item.time), item.course_alias, item.subject) for item in announcements]
-    messages = [item.message for item in announcements]
-    result = (rows, messages)
-    return result
-
-
 def submission_rows(rows: list[SubmissionRow]) -> list[tuple[str, ...]]:
     """Return the submissions table rows (RF17)."""
     statuses = {
@@ -144,12 +128,6 @@ def submission_rows(rows: list[SubmissionRow]) -> list[tuple[str, ...]]:
         )
         for row in rows
     ]
-    return result
-
-
-def grade_rows(grades: list[CourseGrade]) -> list[tuple[str, ...]]:
-    """Return the course grades table rows (RF18)."""
-    result = [(grade.course_name, grade.grade) for grade in grades]
     return result
 
 

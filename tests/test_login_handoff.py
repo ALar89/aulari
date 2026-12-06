@@ -13,9 +13,9 @@ import time
 import unittest
 from pathlib import Path
 
-from aulari.ui import login_handoff, url_handler
-from aulari.ui.login_handoff import HandoffServer
-from aulari.ui.url_handler import Handler
+from aulari import login_handoff, url_handler
+from aulari.login_handoff import HandoffServer
+from aulari.url_handler import Handler
 
 if sys.platform == "win32":
     import winreg

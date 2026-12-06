@@ -14,10 +14,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from aulari import scheduler, xdg
+from aulari import scheduler, url_handler, xdg
 from aulari.__main__ import restore_library_path
 from aulari.paths import default_app_dir, private_app_dir
-from aulari.ui import url_handler
 
 PROGRAM = "/opt/Aulari/Aulari"
 OTHER_DESKTOP = "moodle-desktop.desktop"

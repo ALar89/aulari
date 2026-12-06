@@ -5,9 +5,8 @@ link, through the handler registered by url_handler.py)
 it only hands the URL to the window that is waiting, and exits. The URL is
 never printed or logged.
 
-Without arguments it starts the Qt interface (D12). With '--tk' it starts
-the Tkinter one, which stays until Phase 6.7 removes it; '--qt' is still
-accepted.
+Otherwise it starts the Qt interface (D12); the '--qt' of Phases 6.1-6.4
+still works, like any other argument.
 
 With '--background' (started by the Windows Task Scheduler or a systemd
 user timer on Linux, decision D7) it
@@ -24,17 +23,14 @@ from aulari import scheduler
 from aulari.app import CampusApp
 from aulari.background import run_background
 from aulari.log_filter import configure_logging
+from aulari.login_handoff import send_to_running_app
 from aulari.paths import LOG_DIR_NAME, LOG_FILE_NAME, default_app_dir, private_app_dir
+from aulari.summary import notice_text
 from aulari.texts import detect_language, set_language
-from aulari.ui.login_handoff import send_to_running_app
-from aulari.ui.summary import notice_text
-from aulari.ui.url_handler import CALLBACK_FLAG
+from aulari.url_handler import CALLBACK_FLAG
 
 CALLBACK_ARGS = 3  # program + flag + URL
 BACKGROUND_ARGS = 2  # program + flag
-FLAG_ARGS = 2  # program + flag
-# Starts the Tkinter interface until Phase 6.7 removes it.
-TK_FLAG = "--tk"
 
 
 def handle_callback(url: str) -> None:
@@ -96,17 +92,12 @@ def restore_library_path() -> None:
 
 
 def main(argv: list[str]) -> None:
-    """Run the callback mode, the background mode, the Tkinter interface or the Qt one."""
+    """Run the callback mode, the background mode or the Qt interface."""
     restore_library_path()
     if len(argv) == CALLBACK_ARGS and argv[1] == CALLBACK_FLAG:
         handle_callback(argv[2])
     elif len(argv) == BACKGROUND_ARGS and argv[1] == scheduler.BACKGROUND_FLAG:
         run_background_mode()
-    elif len(argv) == FLAG_ARGS and argv[1] == TK_FLAG:
-        # Imported only here, so the Qt interface never loads Tkinter.
-        from aulari.ui.main import run  # noqa: PLC0415
-
-        run()
     else:
         from aulari.qt.run import run_qt  # noqa: PLC0415
 

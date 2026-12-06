@@ -21,8 +21,8 @@ from PySide6.QtWidgets import (
 from aulari.app import SiteSyncResult, SyncResult
 from aulari.qt.pages.base import bold_label
 from aulari.qt.primary_button import DangerButton
+from aulari.summary import summary_text, sync_all_text
 from aulari.texts import text
-from aulari.ui.summary import summary_text, sync_all_text
 
 DIALOG_WIDTH = 620
 DIALOG_HEIGHT = 520

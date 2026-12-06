@@ -26,8 +26,8 @@ from PySide6.QtWidgets import (
 from aulari.extras import CourseGrade, grade_report_url
 from aulari.qt.pages.base import Page, fit_columns, note_label, read_only_table
 from aulari.qt.session import Session
+from aulari.summary import item_rows
 from aulari.texts import text
-from aulari.ui.summary import item_rows
 
 DETAIL_WIDTH = 640
 DETAIL_HEIGHT = 420

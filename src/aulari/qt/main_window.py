@@ -28,9 +28,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aulari import __version__, updates
+from aulari import __version__, updates, url_handler
 from aulari.app import AppError, CampusApp, CourseChoice, SyncResult
 from aulari.config import default_site_url
+from aulari.messages import error_message
 from aulari.qt.dialogs import SHOW_FOLDER, SHOW_NEWS, SyncSummaryDialog, confirm_logout
 from aulari.qt.login.login_screen import LoginScreen
 from aulari.qt.organize_dialog import OrganizeCoursesDialog
@@ -46,11 +47,9 @@ from aulari.qt.session import Session
 from aulari.qt.sidebar import SECTION_KEYS, Sidebar, campus_name
 from aulari.qt.worker import Worker
 from aulari.scheduler import SchedulerError
+from aulari.summary import progress_text
 from aulari.sync import NotOwnerError, Progress
 from aulari.texts import text
-from aulari.ui import url_handler
-from aulari.ui.messages import error_message
-from aulari.ui.summary import progress_text
 
 MIN_WIDTH = 1000
 MIN_HEIGHT = 640
