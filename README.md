@@ -20,7 +20,7 @@ Aulari is a desktop app for students. It downloads the files of your courses fro
 - **Fits the folders you already have**: rename each academic year folder (`2026-27` → `2n Curs`) and, if you like, keep the campus material in a subfolder of each course (`BD/Campus/`) next to your own notes. You can change both at any time; Aulari moves only what it downloaded.
 - **Names with or without spaces**: keep them as they come (`01 - Tema 1/Tema 5.pdf`) or use `_` or `-` instead (`01_Tema_1/Tema_5.pdf`). Changing it later renames what was already downloaded, and changing back restores the original names.
 - **Nothing is ever overwritten**: when a teacher uploads a new version, it is saved next to the old one as `Name (YYYY-MM-DD).ext`. Files removed from Moodle stay on your disk.
-- **Files from resources, folders, pages and assignment statements**, plus external links as `.url` shortcuts. Programming activities (VPL, as on Caronte) get a `.url` shortcut to their page, where the statement is.
+- **Files from resources, folders, pages and assignment statements**, plus external links as `.url` shortcuts (`.webloc` on a Mac). Programming activities (VPL, as on Caronte) get a link to their page, where the statement is.
 - **Calendar**: a month view of your submissions, quizzes and other events, where a click on a day shows them in full; it can show several campuses at once. Your deadlines also go into an `.ics` file you can import into any calendar app (tested with Proton Calendar, re-importing does not duplicate events).
 - **Upcoming deadlines**, **announcements**, **your submissions** (status, grade, teacher comments) and **your grades** with the detail of every graded item, inside the app. You can mark announcements as read, submissions done on paper as done, and files as seen or not seen: these marks stay in Aulari and nothing is sent to Moodle.
 - **Other spaces**: courses that are not subjects (coordination, tutoring, student spaces…) are listed apart, and you can move any of them.
@@ -29,7 +29,7 @@ Aulari is a desktop app for students. It downloads the files of your courses fro
 
 ## Requirements
 
-- Windows 10 or 11, or Linux on a 64-bit PC (x86_64). For a Mac, see [macOS](#macos).
+- Windows 10 or 11, Linux on a 64-bit PC (x86_64), or a Mac with Apple Silicon or Intel (see [macOS](#macos)).
 - A Moodle site with the mobile app service enabled (most universities have it, because the official Moodle app needs it).
 - To run from source: Python 3.14.
 
@@ -49,7 +49,19 @@ The release also has `Aulari-<version>-windows.zip`, the same program as a folde
 
 ### macOS
 
-Version 0.9.0, with the new window, is for Windows and Linux only: it has not been tested on a Mac yet. The Mac version comes back in 0.10. Until then, Mac users can keep using [version 0.8.1](https://github.com/ALar89/aulari/releases/tag/v0.8.1), with the previous window (its README explains how to install it).
+> **Not tested on a Mac yet.** The new window comes to the Mac in 0.9.1 together with automatic login and automatic sync, built and tested automatically on GitHub's Macs but not yet tried by a person. If something does not work, please [open an issue](https://github.com/ALar89/aulari/issues); [version 0.8.1](https://github.com/ALar89/aulari/releases/tag/v0.8.1), with the previous window, is still available.
+
+Download the `.dmg` for your Mac from the [releases](https://github.com/ALar89/aulari/releases/latest): `Aulari-<version>-macos-arm64.dmg` for Apple Silicon (M1 or later) or `Aulari-<version>-macos-x86_64.dmg` for Intel (*Apple menu → About This Mac* says which one you have). Open it and drag **Aulari** to **Applications**; run it from there, not from the disk image, or automatic sync cannot be turned on.
+
+The app is **not signed or notarized by Apple** (that needs a paid Apple developer account), so the first time macOS blocks it with a message saying that Apple could not verify it. To open it:
+
+1. Open Aulari once and close the message.
+2. Go to **System Settings → Privacy & Security**, scroll down to *Security* and press **Open Anyway** next to the message about Aulari.
+3. Confirm with your password or Touch ID. macOS will not ask again for this version.
+
+The first time Aulari stores your session, macOS asks whether it may use the keychain: press **Always Allow**.
+
+Optionally, check the download first: the release includes its SHA-256 (`shasum -a 256 -c Aulari-<version>-macos-arm64.dmg.sha256`) and a build provenance attestation (`gh attestation verify Aulari-<version>-macos-arm64.dmg --repo ALar89/aulari`).
 
 ### Linux
 
@@ -94,7 +106,7 @@ pip install --no-deps -e .
 python -m aulari
 ```
 
-macOS, in Terminal (the new window is not tested on a Mac yet):
+macOS, in Terminal:
 
 ```bash
 git clone https://github.com/ALar89/aulari.git
@@ -154,9 +166,9 @@ The interface is available in Catalan, Spanish and English, with a light or dark
 | Settings, registry of downloads, logs | Windows: `%LOCALAPPDATA%\aulari\`. macOS: `~/Library/Application Support/aulari/`. Linux: `~/.local/share/aulari/` |
 | Downloaded material | The destination folder you choose |
 
-On Windows and Linux, during login the app registers itself, **only for your user**, as the handler of `moodlemobile://` links, and removes that registration as soon as the login ends (on Linux, with a hidden menu entry `~/.local/share/applications/aulari-login.desktop`).
+On Windows and Linux, during login the app registers itself, **only for your user**, as the handler of `moodlemobile://` links, and removes that registration as soon as the login ends (on Linux, with a hidden menu entry `~/.local/share/applications/aulari-login.desktop`). On a Mac the app declares the `moodlemobile` scheme itself; if another app (such as the official Moodle app) is the default for it, Aulari never changes that, and the login falls back to pasting the address by hand.
 
-On Linux, automatic sync uses a systemd user timer: `~/.config/systemd/user/aulari-sync.timer` and `aulari-sync.service`, removed when you turn it off.
+On Linux, automatic sync uses a systemd user timer: `~/.config/systemd/user/aulari-sync.timer` and `aulari-sync.service`, removed when you turn it off. On a Mac it uses a launchd agent, `~/Library/LaunchAgents/io.github.alar89.aulari.sync.plist`, also removed when you turn it off.
 
 ## Security and privacy
 
@@ -184,7 +196,7 @@ The material of your courses belongs to its authors and is for enrolled students
 
 ## Limitations
 
-- Windows and Linux (x86_64) only in this version; for a Mac, version 0.8.1.
+- The Mac version has not been tried by a person yet (see [macOS](#macos)).
 - On Linux, downloaded files are not marked as coming from the internet and external links are saved as Windows `.url` shortcuts. The notice after an automatic sync needs the desktop to share its display with systemd, as GNOME and KDE Plasma do.
 - The HTML text of pages and videos from external platforms are not downloaded.
 - One computer per destination folder (another computer can take over the folder).
