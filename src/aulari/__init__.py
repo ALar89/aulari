@@ -1,5 +1,5 @@
 """Aulari: download and organize the material of your campus (works with Moodle)."""
 
-__version__ = "0.9.3"
+__version__ = "0.9.4"
 
 PROJECT_URL = "https://github.com/ALar89/aulari"
