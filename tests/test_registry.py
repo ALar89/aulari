@@ -233,6 +233,7 @@ class OriginalNamesMigrationTests(RegistryTestCase):
             conn.execute("DROP TABLE done_assignments")
             conn.execute("DROP TABLE news_marks")
             conn.execute("DROP TABLE done_quizzes")
+            conn.execute("DROP TABLE done_vpls")
             conn.execute("PRAGMA user_version = 3")
         conn.close()
         self.registry = Registry(self.db_path)
@@ -295,6 +296,14 @@ class DoneAssignmentsTests(RegistryTestCase):
         self.assertEqual(self.registry.done_assignments(self.site), set())
         self.registry.set_quizzes_done(self.site, [77], done=False)
         self.assertEqual(self.registry.done_quizzes(self.site), {6118})
+
+    def test_vpl_labs_are_kept_apart(self) -> None:
+        """A VPL lab is marked apart from assignments and quizzes with the same id."""
+        self.registry.set_vpls_done(self.site, [6118, 77], done=True)
+        self.assertEqual(self.registry.done_vpls(self.site), {6118, 77})
+        self.assertEqual(self.registry.done_quizzes(self.site), set())
+        self.registry.set_vpls_done(self.site, [77], done=False)
+        self.assertEqual(self.registry.done_vpls(self.site), {6118})
 
 
 class FolderTests(RegistryTestCase):

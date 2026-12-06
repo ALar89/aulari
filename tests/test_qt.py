@@ -381,6 +381,7 @@ class FakeApp:
         ]
         self.done_marks = set()
         self.quiz_marks = set()
+        self.vpl_marks = set()
         self.settings.selected_courses = [1]
 
     def is_logged_in(self) -> bool:
@@ -457,15 +458,21 @@ class FakeApp:
         self.classified = (list(other_spaces), list(subjects))
 
     def set_submissions_done(
-        self, ids: list[int], done: bool, quiz_ids: list[int] | None = None
+        self,
+        ids: list[int],
+        done: bool,
+        quiz_ids: list[int] | None = None,
+        vpl_ids: list[int] | None = None,
     ) -> None:
-        """Add or remove done marks; quiz marks are kept apart."""
+        """Add or remove done marks; quiz and VPL marks are kept apart."""
         if done:
             self.done_marks.update(ids)
             self.quiz_marks.update(quiz_ids or [])
+            self.vpl_marks.update(vpl_ids or [])
         else:
             self.done_marks.difference_update(ids)
             self.quiz_marks.difference_update(quiz_ids or [])
+            self.vpl_marks.difference_update(vpl_ids or [])
 
     def calendar_of_sites(self, _courses: list) -> CalendarData:
         """Return the calendar entries; the other campuses chosen are listed as failed."""
@@ -836,6 +843,19 @@ class MainWindowTests(unittest.TestCase):
         self.assertTrue(process_events_until(lambda: self.app.quiz_marks == {51}))
         self.assertEqual(self.app.done_marks, set())
         self.assertTrue(process_events_until(lambda: len(reloads) == 1))
+
+    def test_mark_a_vpl_lab_done(self) -> None:
+        """A VPL row is marked by its VPL id, never as an assignment or a quiz."""
+        self.app.tasks.append(
+            SubmissionRow("P3", "Arbres", 0, extras.STATUS_VPL, "—", False, vpl_id=51)
+        )
+        self.show_section("nav_submissions")
+        page = self.window.submissions_page
+        labels = [page.table.item(index, 3).text() for index in range(page.table.rowCount())]
+        page.table.selectRow(labels.index(text("status_vpl")))
+        page.mark_done_button.click()
+        self.assertTrue(process_events_until(lambda: self.app.vpl_marks == {51}))
+        self.assertEqual((self.app.done_marks, self.app.quiz_marks), (set(), set()))
 
     def test_calendar_states_are_coloured(self) -> None:
         """A done submission is green and a late quiz red; the legend shows both colours."""

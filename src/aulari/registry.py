@@ -20,7 +20,7 @@ from typing import Self
 
 from aulari.organizer import apply_space_style
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 STATE_PRESENT = "present"
 STATE_MISSING = "missing"
 STATE_REMOVED = "removed_in_moodle"
@@ -146,6 +146,15 @@ CREATE TABLE done_quizzes (
     site_id INTEGER NOT NULL REFERENCES sites (id),
     quiz_id INTEGER NOT NULL,
     PRIMARY KEY (site_id, quiz_id)
+);
+""",
+    # VPL activities the user marked as done (their web services are not in
+    # the mobile app's service). Only their ids; nothing goes to Moodle.
+    9: """
+CREATE TABLE done_vpls (
+    site_id INTEGER NOT NULL REFERENCES sites (id),
+    vpl_id  INTEGER NOT NULL,
+    PRIMARY KEY (site_id, vpl_id)
 );
 """,
 }
@@ -775,4 +784,29 @@ class Registry:
             else:
                 self._conn.executemany(
                     "DELETE FROM done_quizzes WHERE site_id = ? AND quiz_id = ?", pairs
+                )
+
+    # --- VPL activities marked as done ---------------------------------
+
+    def done_vpls(self, site_id: int) -> set[int]:
+        """Return the ids of the VPL activities marked as done in Aulari."""
+        rows = self._conn.execute(
+            "SELECT vpl_id FROM done_vpls WHERE site_id = ?", (site_id,)
+        ).fetchall()
+        result = {row["vpl_id"] for row in rows}
+        return result
+
+    def set_vpls_done(self, site_id: int, vpl_ids: list[int], done: bool) -> None:
+        """Mark VPL activities as done, or remove the mark."""
+        pairs = [(site_id, vpl_id) for vpl_id in vpl_ids]
+        with self._conn:
+            if done:
+                self._conn.executemany(
+                    "INSERT INTO done_vpls (site_id, vpl_id) VALUES (?, ?) "
+                    "ON CONFLICT (site_id, vpl_id) DO NOTHING",
+                    pairs,
+                )
+            else:
+                self._conn.executemany(
+                    "DELETE FROM done_vpls WHERE site_id = ? AND vpl_id = ?", pairs
                 )

@@ -19,6 +19,16 @@ STATUS_ERROR = "error"
 STATUS_QUIZ = "quiz"
 QUIZ_MODULE = "quiz"
 QUIZ_CLOSE = "close"
+# A VPL activity (Virtual Programming Lab, as on Caronte): its web services are
+# not in the mobile app's service, so it is also done only when the user marks it.
+STATUS_VPL = "vpl"
+VPL_MODULE = "vpl"
+VPL_DUE = "duedate"
+# Activities taken from the calendar: module -> (event type of the deadline, status).
+CALENDAR_ACTIVITIES = {
+    QUIZ_MODULE: (QUIZ_CLOSE, STATUS_QUIZ),
+    VPL_MODULE: (VPL_DUE, STATUS_VPL),
+}
 NO_VALUE = "—"
 
 
@@ -57,6 +67,7 @@ class SubmissionRow:
     assignment_id: int = 0
     done: bool = False  # marked as done in Aulari only; Moodle never hears of it
     quiz_id: int = 0  # set instead of assignment_id for a quiz
+    vpl_id: int = 0  # set instead of assignment_id for a VPL activity
 
 
 @dataclass(frozen=True)
@@ -260,33 +271,46 @@ def submission_status(client: MoodleClient, assignment_id: int) -> str:
     return result
 
 
-def quiz_rows(events: list[CalendarEvent], aliases: dict[int, str]) -> list[SubmissionRow]:
-    """Return one row per quiz found in the calendar events, sorted by due date.
+def calendar_rows(
+    events: list[CalendarEvent], aliases: dict[int, str], module: str
+) -> list[SubmissionRow]:
+    """Return one row per activity of a module of CALENDAR_ACTIVITIES, by due date.
 
-    Only quizzes with an event in the calendar window are known (no quiz
-    function is called). The due date is the quiz's closing time, or 0 if
-    it has only an opening event; the name comes from the closing event
-    when there is one.
+    Only activities with an event in the calendar window are known (no
+    function of the module is called). The due date is the time of the
+    deadline event (a quiz's closing time, a VPL's due date), or 0 if
+    there is none; the name comes from the deadline event when there is one.
     """
-    by_quiz: dict[int, CalendarEvent] = {}
+    deadline_type, status = CALENDAR_ACTIVITIES[module]
+    by_activity: dict[int, CalendarEvent] = {}
     for event in events:
-        if event.modulename == QUIZ_MODULE and event.instance:
-            known = by_quiz.get(event.instance)
-            if known is None or event.eventtype == QUIZ_CLOSE:
-                by_quiz[event.instance] = event
+        if event.modulename == module and event.instance:
+            known = by_activity.get(event.instance)
+            if known is None or event.eventtype == deadline_type:
+                by_activity[event.instance] = event
     result = [
-        SubmissionRow(
-            aliases.get(event.course_id, ""),
-            event.name,
-            event.timestart if event.eventtype == QUIZ_CLOSE else 0,
-            STATUS_QUIZ,
-            NO_VALUE,
-            False,
-            quiz_id=event.instance,
-        )
-        for event in by_quiz.values()
+        _calendar_row(event, aliases, deadline_type, status) for event in by_activity.values()
     ]
     result.sort(key=row_due)
+    return result
+
+
+def _calendar_row(
+    event: CalendarEvent, aliases: dict[int, str], deadline_type: str, status: str
+) -> SubmissionRow:
+    """Return the submissions row of a quiz or VPL activity from its calendar event."""
+    quiz_id = event.instance if event.modulename == QUIZ_MODULE else 0
+    vpl_id = event.instance if event.modulename == VPL_MODULE else 0
+    result = SubmissionRow(
+        aliases.get(event.course_id, ""),
+        event.name,
+        event.timestart if event.eventtype == deadline_type else 0,
+        status,
+        NO_VALUE,
+        False,
+        quiz_id=quiz_id,
+        vpl_id=vpl_id,
+    )
     return result
 
 

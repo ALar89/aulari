@@ -1,11 +1,11 @@
 """Calendar page: a month of the selected courses' events (design.md 15.5, D3).
 
 As in the design canvas: a grid of weeks that always starts on Monday,
-with each event as a small label inside its day (submissions on a tint of
-the accent, quizzes outlined in the accent, other events on grey), and on
+with each event as a small label inside its day (submissions and VPL labs
+on a tint of the accent, quizzes outlined in the accent, other events on grey), and on
 the right the events of the chosen day in full (a click on a day or on one
 of its labels chooses it; today at first), the kinds to show and 'Export
-calendar'. A submission or quiz that is done is drawn in light green, and
+calendar'. A submission, quiz or VPL lab that is done is drawn in light green, and
 one whose deadline passed without that in light red (app.event_state); the
 'Show' card explains both. With several saved campuses, 'Campus' chooses which others are
 shown next to the active one (their events come in the same grid). Events

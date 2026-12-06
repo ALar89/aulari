@@ -237,6 +237,7 @@ class MigrationTests(unittest.TestCase):
                 conn.execute("DROP TABLE done_assignments")
                 conn.execute("DROP TABLE news_marks")
                 conn.execute("DROP TABLE done_quizzes")
+                conn.execute("DROP TABLE done_vpls")
                 conn.execute("ALTER TABLE sections DROP COLUMN plain_name")
                 conn.execute("ALTER TABLE file_versions DROP COLUMN plain_path")
                 conn.execute("PRAGMA user_version = 1")

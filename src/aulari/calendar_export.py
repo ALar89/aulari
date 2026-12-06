@@ -45,15 +45,16 @@ class CalendarEvent:
     timeduration: int
     timemodified: int
     url: str
-    modulename: str = ""  # activity of the event ('assign', 'quiz'...), '' for others
+    modulename: str = ""  # activity of the event ('assign', 'quiz', 'vpl'...), '' for others
     eventtype: str = ""  # 'due', 'open', 'close', 'course', 'user', 'site'...
-    instance: int = 0  # id of the activity (assignment or quiz id), 0 for others
+    instance: int = 0  # id of the activity (assignment, quiz or VPL id), 0 for others
 
 
 KIND_SUBMISSION = "submission"
 KIND_QUIZ = "quiz"
 KIND_OTHER = "other"
-_KINDS_BY_MODULE = {"assign": KIND_SUBMISSION, "quiz": KIND_QUIZ}
+# A VPL activity (programming lab, as on Caronte) is shown as a submission.
+_KINDS_BY_MODULE = {"assign": KIND_SUBMISSION, "vpl": KIND_SUBMISSION, "quiz": KIND_QUIZ}
 
 
 def event_kind(event: CalendarEvent) -> str:

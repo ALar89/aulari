@@ -159,6 +159,16 @@ class FakeClient:
                         "eventtype": "close",
                         "url": SITE + "/mod/quiz/view.php?id=6",
                     },
+                    {
+                        "id": 11,
+                        "name": "Arbres",
+                        "courseid": 1072,
+                        "timestart": 1790000200,
+                        "modulename": "vpl",
+                        "instance": 6118,
+                        "eventtype": "duedate",
+                        "url": SITE + "/mod/vpl/view.php?id=7",
+                    },
                 ]
             },
         }
@@ -293,7 +303,7 @@ class SyncTests(AppTestCase):
         result = self.app.run_sync(self.choices)
         self.assertEqual(result.summary.new, 2)  # one file in each selected course
         self.assertEqual(result.calendar_error, "")
-        self.assertEqual(result.calendar_events, 2)  # a submission and a quiz
+        self.assertEqual(result.calendar_events, 3)  # a submission, a quiz and a VPL lab
         self.assertEqual(result.calendar_path, self.destination / "2026-27" / "calendari.ics")
         self.assertTrue(
             (self.destination / "2026-27" / "SO" / "00 - General" / "guia.pdf").exists()
@@ -314,9 +324,9 @@ class SyncTests(AppTestCase):
         deadlines = self.app.upcoming_deadlines(self.app.list_courses(), now)
         self.assertEqual(
             [(deadline.course_alias, deadline.name) for deadline in deadlines],
-            [("SO", "Entrega"), ("SO", "Test 1")],
+            [("SO", "Entrega"), ("SO", "Test 1"), ("SO", "Arbres")],
         )
-        later = datetime.fromtimestamp(1790000101, UTC)
+        later = datetime.fromtimestamp(1790000201, UTC)
         self.assertEqual(self.app.upcoming_deadlines(self.app.list_courses(), later), [])
 
     def test_other_owner_then_take_over(self) -> None:
@@ -686,7 +696,7 @@ class ExtrasTests(AppTestCase):
     def test_submissions(self) -> None:
         """Each assignment of the selected courses has status, grade and comments flag."""
         rows = self.app.submissions(self.choices)
-        self.assertEqual(len(rows), 2)
+        self.assertEqual(len(rows), 3)
         row = rows[0]
         self.assertEqual(
             (row.course_alias, row.name, row.status, row.grade),
@@ -712,7 +722,21 @@ class ExtrasTests(AppTestCase):
         )
         self.app.set_submissions_done([], done=True, quiz_ids=[501])
         rows = self.app.submissions(self.choices)
-        self.assertEqual([row.done for row in rows], [False, True])
+        self.assertEqual([row.done for row in rows], [False, True, False])
+
+    def test_vpl_labs_from_the_calendar(self) -> None:
+        """A VPL lab comes from its due date event and is done only when marked.
+
+        Its id is the same as the assignment's, and the marks stay apart.
+        """
+        lab = self.app.submissions(self.choices)[2]
+        self.assertEqual(
+            (lab.name, lab.status, lab.duedate, lab.vpl_id, lab.quiz_id, lab.done),
+            ("Arbres", extras.STATUS_VPL, 1790000200, 6118, 0, False),
+        )
+        self.app.set_submissions_done([], done=True, vpl_ids=[6118])
+        rows = self.app.submissions(self.choices)
+        self.assertEqual([row.done for row in rows], [False, False, True])
 
     def test_grades(self) -> None:
         """Course grades use course names; empty grades become a dash."""
@@ -801,7 +825,11 @@ class WindowPagesTests(AppTestCase):
         entries = self.app.calendar_entries(self.choices)
         self.assertEqual(
             [(e.course_alias, e.name, e.kind) for e in entries],
-            [("SO", "Entrega", "submission"), ("SO", "Test 1", "quiz")],
+            [
+                ("SO", "Entrega", "submission"),
+                ("SO", "Test 1", "quiz"),
+                ("SO", "Arbres", "submission"),
+            ],
         )
         self.assertEqual(entries[0].url, SITE + "/mod/assign/view.php?id=5")
         with self.assertRaises(AppError) as context:
@@ -813,12 +841,12 @@ class WindowPagesTests(AppTestCase):
         self.assertIn("Entrega", path.read_text(encoding="utf-8"))
 
     def test_calendar_states(self) -> None:
-        """A handed-in assignment is done; a closed quiz is late until marked as done."""
+        """A handed-in assignment is done; a closed quiz or VPL lab is late until marked."""
         states = [entry.state for entry in self.app.calendar_entries(self.choices)]
-        self.assertEqual(states, [STATE_DONE, STATE_LATE])
-        self.app.set_submissions_done([], done=True, quiz_ids=[501])
+        self.assertEqual(states, [STATE_DONE, STATE_LATE, STATE_LATE])
+        self.app.set_submissions_done([], done=True, quiz_ids=[501], vpl_ids=[6118])
         states = [entry.state for entry in self.app.calendar_entries(self.choices)]
-        self.assertEqual(states, [STATE_DONE, STATE_DONE])
+        self.assertEqual(states, [STATE_DONE, STATE_DONE, STATE_DONE])
 
 
 class EventStateTests(unittest.TestCase):
@@ -838,6 +866,8 @@ class EventStateTests(unittest.TestCase):
         self.assertEqual(event_state(self.event("quiz", "open", 999), False, now), "")
         self.assertEqual(event_state(self.event("quiz", "open", 999), True, now), STATE_DONE)
         self.assertEqual(event_state(self.event("quiz", "close", 999), False, now), STATE_LATE)
+        self.assertEqual(event_state(self.event("vpl", "duedate", 999), False, now), STATE_LATE)
+        self.assertEqual(event_state(self.event("vpl", "duedate", 999), True, now), STATE_DONE)
         self.assertEqual(event_state(self.event("forum", "due", 999), True, now), "")
 
 

@@ -1,12 +1,13 @@
-"""Submissions page: assignments and quizzes of the selected courses (RF17, 15.5).
+"""Submissions page: assignments, quizzes and VPL labs of the selected courses (RF17, 15.5).
 
 The list is fetched the first time the page is shown and after every sync,
 not at start: it needs one request per assignment. 'Due in N days' is drawn
 in gold for pending assignments due within DUE_SOON_DAYS. The user can mark
 assignments as done (handed in outside the campus, or not needed): the mark
-is kept in Aulari only, Moodle never hears of it. Quizzes come from the
-calendar and are done only when the user marks them (one may try again for
-a better grade). The calendar is told about every mark, to repaint it.
+is kept in Aulari only, Moodle never hears of it. Quizzes and VPL labs come
+from the calendar and are done only when the user marks them (one may try a
+quiz again for a better grade; VPL cannot be read with the mobile token).
+The calendar is told about every mark, to repaint it.
 """
 
 import dataclasses
@@ -161,21 +162,24 @@ class SubmissionsPage(Page):
         fit_columns(self.table)
 
     def _mark_selected(self, done: bool) -> None:
-        """Mark the selected assignments and quizzes as done (True) or remove the mark."""
+        """Mark the selected assignments, quizzes and VPLs as done (True) or remove the mark."""
         indexes = self.table.selectionModel().selectedRows()
         rows = [self._shown[index.row()] for index in indexes]
         assignments = sorted({row.assignment_id for row in rows if row.assignment_id})
         quizzes = sorted({row.quiz_id for row in rows if row.quiz_id})
+        vpls = sorted({row.vpl_id for row in rows if row.vpl_id})
         if rows:
             task = functools.partial(
-                self._session.app.set_submissions_done, assignments, done, quizzes
+                self._session.app.set_submissions_done, assignments, done, quizzes, vpls
             )
             self._session.run(task, self._marked)
             updated = []
             for row in self._rows:
                 kept = row
-                if (row.assignment_id and row.assignment_id in assignments) or (
-                    row.quiz_id and row.quiz_id in quizzes
+                if (
+                    (row.assignment_id and row.assignment_id in assignments)
+                    or (row.quiz_id and row.quiz_id in quizzes)
+                    or (row.vpl_id and row.vpl_id in vpls)
                 ):
                     kept = dataclasses.replace(row, done=done)
                 updated.append(kept)
