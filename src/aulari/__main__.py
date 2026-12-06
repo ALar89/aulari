@@ -57,6 +57,21 @@ def log_uncaught(
     )
 
 
+def background_language() -> str:
+    """Return the system language for the background run.
+
+    launchd gives no LANG on macOS, so there Qt is asked (qt/language.py);
+    elsewhere the locale is enough and Qt is not loaded.
+    """
+    if sys.platform == "darwin":
+        from aulari.qt.language import system_language  # noqa: PLC0415
+
+        result = system_language()
+    else:
+        result = detect_language()
+    return result
+
+
 def run_background_mode() -> None:
     """Sync in the background and show a notice only if there is news (D7)."""
     app_dir = private_app_dir()
@@ -64,7 +79,7 @@ def run_background_mode() -> None:
     sys.excepthook = log_uncaught
     try:
         app = CampusApp(app_dir)
-        set_language(app.settings.language or detect_language())
+        set_language(app.settings.language or background_language())
         outcome = run_background(app)
         if outcome.worth_notifying():
             # Imported only here: a background run without news never loads Qt.

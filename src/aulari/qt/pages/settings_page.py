@@ -38,6 +38,7 @@ from aulari.app import AppError, CampusApp
 from aulari.config import THEMES
 from aulari.messages import error_message
 from aulari.qt import theme
+from aulari.qt.dialogs import warn_app_location
 from aulari.qt.organize_dialog import OrganizeCoursesDialog
 from aulari.qt.pages.base import Page, bold_label, card, note_label
 from aulari.qt.primary_button import ChoiceButton
@@ -351,6 +352,7 @@ class SettingsPage(Page):
         except (SchedulerError, ValueError, OSError) as error:
             self.refresh_auto_sync()
             self.status_message.emit(error_message(error))
+            warn_app_location(error, self)
         self.auto_sync_changed.emit()
 
     def _updates_changed(self, enabled: bool) -> None:

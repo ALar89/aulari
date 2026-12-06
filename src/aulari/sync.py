@@ -442,13 +442,19 @@ class Syncer:
     def _item_status(self, item: SyncItem) -> FileStatus:
         """Classify an item; links also count as changed if their URL changed.
 
+        A link is unchanged if its file matches the URL in any link format,
+        so a .url written before macOS used .webloc is not written again.
+
         Raises: ValueError for an unsafe link URL.
         """
         result = self._registry.classify(self._site_id, item.key, item.timemodified, item.filesize)
         if item.kind == KIND_URL and result != FileStatus.NEW:
             latest = self._registry.latest_version(self._site_id, item.key)
-            text_hash = downloader.sha256_text(downloader.url_shortcut_text(item))
-            result = FileStatus.UNCHANGED if latest["sha256"] == text_hash else FileStatus.CHANGED
+            texts = [
+                downloader.url_shortcut_text(item, suffix) for suffix in downloader.LINK_SUFFIXES
+            ]
+            text_hashes = {downloader.sha256_text(text) for text in texts}
+            result = FileStatus.UNCHANGED if latest["sha256"] in text_hashes else FileStatus.CHANGED
         return result
 
     def _process_item(self, course_id: int, folder: str, item: SyncItem) -> None:

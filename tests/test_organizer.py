@@ -1,5 +1,6 @@
 """Unit tests for aulari.organizer."""
 
+import plistlib
 import tempfile
 import unittest
 from datetime import UTC, datetime
@@ -221,6 +222,16 @@ class SectionAndVersionTests(unittest.TestCase):
         for bad_url in ["file:///C:/x.exe", "javascript:alert(1)", "https://x.org/\r\nIconFile=x"]:
             with self.assertRaises(ValueError):
                 organizer.url_shortcut_content(bad_url)
+
+    def test_webloc_content(self) -> None:
+        """A .webloc is a property list with the URL; unsafe URLs are refused."""
+        content = organizer.webloc_content("https://example.org/a?b=1&c=2")
+        self.assertEqual(
+            plistlib.loads(content.encode("utf-8")), {"URL": "https://example.org/a?b=1&c=2"}
+        )
+        for bad_url in ["file:///C:/x.exe", "javascript:alert(1)", "https://x.org/\nx"]:
+            with self.assertRaises(ValueError):
+                organizer.webloc_content(bad_url)
 
 
 class LocalTimeTests(unittest.TestCase):

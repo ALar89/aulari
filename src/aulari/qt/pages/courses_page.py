@@ -34,6 +34,7 @@ from aulari import organizer
 from aulari.app import CourseChoice
 from aulari.messages import error_message
 from aulari.qt.badge import GoldBadge
+from aulari.qt.dialogs import warn_app_location
 from aulari.qt.pages.base import Page, bold_label, card, note_label
 from aulari.qt.primary_button import PrimaryButton
 from aulari.qt.session import Session
@@ -371,6 +372,7 @@ class CoursesPage(Page):
             self.auto_check.setChecked(self._app.settings.auto_sync_hours > 0)
             self.auto_check.blockSignals(False)
             self.status_message.emit(error_message(error))
+            warn_app_location(error, self)
         self.auto_sync_changed.emit()
 
     def refresh_auto_sync(self) -> None:

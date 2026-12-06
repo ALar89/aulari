@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-from aulari import calendar_export, updates
+from aulari import calendar_export, scheduler, updates
 from aulari.app import (
     AppError,
     CalendarData,
@@ -39,7 +39,7 @@ try:
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox
 
-    from aulari.qt import dialogs, main_window, run, theme
+    from aulari.qt import dialogs, language, main_window, run, theme
     from aulari.qt.badge import GoldBadge
     from aulari.qt.dialogs import SyncSummaryDialog
     from aulari.qt.main_window import MIN_WIDTH, SECTION_KEYS, MainWindow
@@ -868,6 +868,42 @@ class MainWindowTests(unittest.TestCase):
         page._rows[0].check.setChecked(False)
         self.assertEqual(self.app.settings.selected_courses, [2])
 
+    def turn_auto_sync_on(self, page: object, error: Exception) -> mock.Mock:
+        """Tick automatic sync on a page while enabling fails; return the mocked warning."""
+        self.app.set_auto_sync = mock.Mock(side_effect=error)
+        self.app.settings.auto_sync_hours = 0
+        with mock.patch("aulari.qt.dialogs.QMessageBox.warning") as warning:
+            page.auto_check.setChecked(True)
+        self.assertFalse(page.auto_check.isChecked())
+        return warning
+
+    def test_app_location_error_opens_a_dialog(self) -> None:
+        """macOS: 'move Aulari to Applications' is shown in a dialog on both pages."""
+        for page in (self.window.courses_page, self.window.settings_page):
+            warning = self.turn_auto_sync_on(page, scheduler.AppLocationError("temporary"))
+            warning.assert_called_once()
+            self.assertEqual(warning.call_args.args[2], text("error_app_location"))
+
+    def test_other_scheduler_errors_stay_in_the_status_line(self) -> None:
+        """Any other scheduler error is only written in the status line."""
+        warning = self.turn_auto_sync_on(
+            self.window.courses_page, scheduler.SchedulerError("refused")
+        )
+        warning.assert_not_called()
+
+    def test_login_url_goes_only_to_the_login_screen(self) -> None:
+        """macOS: a redirect on the main area is ignored without logging the token."""
+        with (
+            mock.patch.object(self.window.login, "receive_url") as receive,
+            self.assertLogs("aulari.qt.main_window", level="INFO") as logs,
+        ):
+            self.window.receive_login_url("moodlemobile://token=c2lnbmF0dXJl")
+            receive.assert_not_called()
+            self.window.show_login()
+            self.window.receive_login_url("moodlemobile://token=c2lnbmF0dXJl")
+        receive.assert_called_once_with("moodlemobile://token=c2lnbmF0dXJl")
+        self.assertNotIn("c2lnbmF0dXJl", " ".join(logs.output))
+
     def test_submissions_count_in_the_sidebar(self) -> None:
         """The pending count follows 'Submissions'; zero shows nothing."""
         sidebar = self.window.sidebar
@@ -882,6 +918,32 @@ class MainWindowTests(unittest.TestCase):
         self.assertFalse(self.window.sidebar.logout_button.isEnabled())
         self.window.worker.busy_changed.emit(False)
         self.assertTrue(self.window.sidebar.logout_button.isEnabled())
+
+
+@unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")
+class SystemLanguageTests(unittest.TestCase):
+    """qt/language.py: macOS asks Qt; other systems keep the locale."""
+
+    def test_macos_uses_the_languages_of_system_settings(self) -> None:
+        """A Mac in Spanish gives 'es' even without LANG; no language gives English."""
+        cases = {("es-ES", "en-US"): "es", ("ca-ES",): "ca", (): "en"}
+        for languages, expected in cases.items():
+            with (
+                mock.patch("aulari.qt.language.sys.platform", "darwin"),
+                mock.patch("aulari.qt.language.QLocale") as qlocale,
+            ):
+                qlocale.system.return_value.uiLanguages.return_value = list(languages)
+                self.assertEqual(language.system_language(), expected, languages)
+
+    def test_other_systems_keep_the_locale(self) -> None:
+        """On Windows and Linux Qt is not asked."""
+        with (
+            mock.patch("aulari.qt.language.sys.platform", "win32"),
+            mock.patch("aulari.qt.language.QLocale") as qlocale,
+            mock.patch("aulari.qt.language.detect_language", return_value="ca"),
+        ):
+            self.assertEqual(language.system_language(), "ca")
+        qlocale.system.assert_not_called()
 
 
 @unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")

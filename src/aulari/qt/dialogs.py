@@ -1,6 +1,7 @@
 """Dialogs of the main window (design.md section 15.6, Phase 6.4).
 
-The sync summary (RF10) and the log out confirmation (RF2). The first
+The sync summary (RF10), the log out confirmation (RF2) and the warning
+that the app must be moved before automatic sync (macOS). The first
 connection dialog of D13 is OrganizeCoursesDialog, in organize_dialog.py.
 """
 
@@ -19,8 +20,10 @@ from PySide6.QtWidgets import (
 )
 
 from aulari.app import SiteSyncResult, SyncResult
+from aulari.messages import error_message
 from aulari.qt.pages.base import bold_label
 from aulari.qt.primary_button import DangerButton
+from aulari.scheduler import AppLocationError
 from aulari.summary import summary_text, sync_all_text
 from aulari.texts import text
 
@@ -168,3 +171,13 @@ def confirm_logout(site: str, parent: QWidget | None = None) -> bool:
     box.exec()
     result = box.clickedButton() is logout
     return result
+
+
+def warn_app_location(error: Exception, parent: QWidget | None = None) -> None:
+    """macOS: say in a dialog that Aulari must be moved to Applications.
+
+    A status line is easy to miss, and nothing works until the user moves
+    the app. Other errors are left to the status line (pull request #10).
+    """
+    if isinstance(error, AppLocationError):
+        QMessageBox.warning(parent, text("app_title"), error_message(error))

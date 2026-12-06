@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import plistlib
 import stat
 import sys
 import tempfile
@@ -9,10 +10,11 @@ import threading
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest import mock
 
 import requests
 
-from aulari import sync
+from aulari import downloader, sync
 from aulari.moodle_client import InvalidTokenError
 from aulari.registry import STATE_MISSING, STATE_REMOVED, Registry
 from aulari.sync import Course, NotOwnerError, SyncLockedError, SyncTarget
@@ -118,6 +120,14 @@ class SyncTestCase(unittest.TestCase):
         self.moodle = FakeMoodle()
         self.target = SyncTarget(SITE, 42, "2026-27", self.destination)
         self.section_dir = self.destination / "2026-27" / "SO" / "01 - Tema 1"
+        # Links as on Windows and Linux, also when the tests run on macOS.
+        self.use_link_suffix(downloader.URL_SUFFIX)
+
+    def use_link_suffix(self, suffix: str) -> None:
+        """Make new link files use suffix ('.url' or '.webloc') until the test ends."""
+        patcher = mock.patch.object(downloader, "link_suffix", return_value=suffix)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self) -> None:
         """Close the registry and delete the folders."""
@@ -158,6 +168,14 @@ class FirstSyncTests(SyncTestCase):
             ],
         )
         self.assertEqual((self.section_dir / "guia.pdf").read_bytes(), b"guide v1")
+
+    def test_links_are_webloc_on_macos(self) -> None:
+        """With the macOS format, a link is a .webloc and a second sync keeps it."""
+        self.use_link_suffix(downloader.WEBLOC_SUFFIX)
+        self.run_sync()
+        with (self.section_dir / "Docs.webloc").open("rb") as webloc_file:
+            self.assertEqual(plistlib.load(webloc_file), {"URL": self.moodle.links[5]})
+        self.assertEqual(self.run_sync().unchanged, 3)
 
     def test_progress_is_reported(self) -> None:
         """The callback gets one report per item."""
@@ -248,6 +266,24 @@ class SecondSyncTests(SyncTestCase):
         self.assertEqual((self.section_dir / "guia.pdf").read_bytes(), b"guide v1")
         self.assertTrue((self.section_dir / "Docs.url").exists())
         self.assertEqual(self.run_sync().missing_locally, 0)
+
+    def test_url_links_stay_when_macos_uses_webloc(self) -> None:
+        """A .url written before is unchanged when new links are .webloc."""
+        self.use_link_suffix(downloader.WEBLOC_SUFFIX)
+        summary = self.run_sync()
+        self.assertEqual((summary.new, summary.new_versions, summary.unchanged), (0, 0, 3))
+        self.assertIn("2026-27/SO/01 - Tema 1/Docs.url", self.files())
+        self.assertNotIn("2026-27/SO/01 - Tema 1/Docs.webloc", self.files())
+
+    def test_restored_url_link_stays_a_url(self) -> None:
+        """'Recover deleted' writes a .url back in the .url format."""
+        self.use_link_suffix(downloader.WEBLOC_SUFFIX)
+        (self.section_dir / "Docs.url").unlink()
+        syncer = sync.Syncer(self.moodle, self.registry, self.target)
+        summary = syncer.run([COURSE], MACHINE, restore_missing=True)
+        self.assertEqual(summary.restored, 1)
+        content = (self.section_dir / "Docs.url").read_text(encoding="ascii")
+        self.assertTrue(content.startswith("[InternetShortcut]"))
 
     def test_removed_in_moodle_is_kept_locally(self) -> None:
         """A file gone from Moodle is marked, never deleted."""

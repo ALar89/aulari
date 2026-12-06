@@ -205,6 +205,8 @@ pyinstaller --clean --noconfirm aulari.spec
 packaging/make_dmg.sh Aulari-test.dmg
 ```
 
+The layout of the disk image window is in `packaging/dmg_layout.py` (written with [dmgbuild](https://pypi.org/project/dmgbuild/)); its background is redrawn with `python packaging/make_dmg_background.py`.
+
 The screenshots of this README come from the real window with an invented campus: `python packaging/make_screenshots.py` takes them again (Windows, light theme, in English and Spanish).
 
 Design decisions, verified findings and risks are documented in [`docs/design.md`](docs/design.md) (in Spanish).

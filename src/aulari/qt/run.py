@@ -13,10 +13,12 @@ from aulari.app import CampusApp
 from aulari.log_filter import configure_logging
 from aulari.paths import LOG_DIR_NAME, LOG_FILE_NAME, private_app_dir
 from aulari.qt import theme
+from aulari.qt.language import system_language
 from aulari.qt.main_window import MainWindow
 from aulari.qt.notice import NoticeWindow
+from aulari.qt.url_receiver import LoginUrlReceiver
 from aulari.tasks import log_thread_exceptions
-from aulari.texts import current_language, detect_language, set_language, text
+from aulari.texts import current_language, set_language, text
 
 ICON_NAME = "aulari.ico"
 # Qt's own texts (standard buttons such as 'Yes' and 'No') come from qtbase_<code>.qm.
@@ -49,7 +51,7 @@ def run_qt() -> None:
     app_dir = private_app_dir()
     configure_logging(log_file=app_dir / LOG_DIR_NAME / LOG_FILE_NAME)
     log_thread_exceptions()
-    set_language(detect_language())
+    set_language(system_language())
     qt_app = QApplication(sys.argv)
     qt_app.setApplicationName(text("app_title"))
     qt_app.setWindowIcon(app_icon())
@@ -63,6 +65,10 @@ def run_qt() -> None:
         theme.apply_theme(qt_app, campus.settings.theme)
         windows = []
         translators = []
+        # macOS hands the login redirect to the app itself (pull request #9).
+        receiver = LoginUrlReceiver(qt_app)
+        receiver.url_received.connect(functools.partial(route_login_url, windows))
+        qt_app.installEventFilter(receiver)
         open_window(campus, windows, translators)
         windows[0].startup_checks()
         qt_app.exec()
@@ -76,7 +82,7 @@ def open_window(
     A language change builds the window again, because every text is set
     when a widget is created. windows keeps the open window alive.
     """
-    set_language(campus.settings.language or detect_language())
+    set_language(campus.settings.language or system_language())
     install_qt_translation(QApplication.instance(), translators)
     window = MainWindow(campus)
     window.restart_requested.connect(functools.partial(open_window, campus, windows, translators))
@@ -84,6 +90,12 @@ def open_window(
     while windows:
         windows.pop().close()
     windows.append(window)
+
+
+def route_login_url(windows: list[MainWindow], redirect_url: str) -> None:
+    """macOS: give a moodlemobile:// redirect to the open window, if there is one."""
+    if windows:
+        windows[-1].receive_login_url(redirect_url)
 
 
 def run_notice(message: str, app_command: list[str], theme_setting: str) -> None:

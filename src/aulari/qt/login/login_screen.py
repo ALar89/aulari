@@ -7,9 +7,16 @@ or the username and password form of D9.
 
 Secrets: the pasted redirect and the password are read from fields that show
 dots and are cleared at once; they only go to the login request and are
-never kept, logged or shown. On macOS the automatic login does not exist yet
-(D14): the manual paste is shown from the start, with a button that copies
-the launch.php address (it holds no token).
+never kept, logged or shown.
+
+On macOS (pull request #9 by wilantr0) the app bundle declares
+moodlemobile:// itself, so there is no registration and no socket: macOS
+hands the redirect to the running app, qt/url_receiver.py and the main
+window pass it to receive_url(), and it is checked with the passport of the
+current attempt. That needs the bundle and Aulari being the default app for
+the scheme; otherwise (for example, run from source) the manual paste is
+shown from the start, with a button that copies the launch.php address (it
+holds no token).
 """
 
 import functools
@@ -29,7 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aulari import auth, organizer, url_handler
+from aulari import auth, mac_url_handler, organizer, url_handler
 from aulari.app import AppError, CampusApp
 from aulari.config import default_site_url
 from aulari.login_handoff import HandoffServer
@@ -54,7 +61,7 @@ logger = logging.getLogger(__name__)
 
 
 def is_macos() -> bool:
-    """Return True when running on macOS (no automatic login there yet, D14)."""
+    """Return True when running on macOS (its own way to receive the login, D14)."""
     result = sys.platform == "darwin"
     return result
 
@@ -125,6 +132,12 @@ class LoginScreen(QWidget):
         self._timer.setInterval(POLL_MS)
         self._timer.timeout.connect(self._poll_browser)
         self._copy_button = None
+        # macOS: the app bundle receives moodlemobile:// itself (no registry, no socket).
+        self._mac_automatic = is_macos() and mac_url_handler.automatic_login_available()
+        self._mac_timer = QTimer(self)
+        self._mac_timer.setSingleShot(True)
+        self._mac_timer.setInterval(WAIT_LIMIT_MS)
+        self._mac_timer.timeout.connect(self._wait_timed_out)
 
         self.status = QLabel()
         self.status.setWordWrap(True)
@@ -248,15 +261,25 @@ class LoginScreen(QWidget):
 
         layout = QVBoxLayout(result)
         layout.setContentsMargins(0, 0, 0, 0)
+        browser_note = note_label(text("login_browser_note"))
+        manual_note = note_label(text("login_steps_macos"))
         layout.addWidget(self.browser_button)
-        layout.addWidget(note_label(text("login_browser_note")))
+        layout.addWidget(browser_note)
+        layout.addWidget(manual_note)
         layout.addWidget(manual_link)
         layout.addWidget(self.manual_part)
-        if is_macos():
-            self.browser_button.setVisible(False)  # only the manual way on macOS for now
+        if self.manual_only():
+            self.browser_button.setVisible(False)
+            browser_note.setVisible(False)
             manual_link.setVisible(False)
         else:
+            manual_note.setVisible(False)
             self.manual_part.setVisible(False)
+        return result
+
+    def manual_only(self) -> bool:
+        """Return True on a Mac where Aulari does not receive moodlemobile:// links."""
+        result = is_macos() and not self._mac_automatic
         return result
 
     def _build_manual_part(self) -> QWidget:
@@ -401,26 +424,53 @@ class LoginScreen(QWidget):
         self.status.setText(text("login_copied"))
 
     def _start_waiting(self) -> None:
-        """Register the URL handler and open the local socket; else offer the manual way."""
-        try:
-            url_handler.register(self._app.app_dir)
-            self._server = HandoffServer(self._app.app_dir)
-            self._waited_ms = 0
-            self._timer.start()
+        """Wait for the browser: on macOS for receive_url(), elsewhere on a local socket.
+
+        On Windows and Linux the URL handler is registered and the socket
+        opened; if that fails, the manual way is offered instead.
+        """
+        if self._mac_automatic:
+            self._mac_timer.start()
             self.status.setText(text("login_waiting"))
-        except OSError as error:
-            logger.warning("Automatic login not available: %s", error)
+        else:
+            try:
+                url_handler.register(self._app.app_dir)
+                self._server = HandoffServer(self._app.app_dir)
+                self._waited_ms = 0
+                self._timer.start()
+                self.status.setText(text("login_waiting"))
+            except OSError as error:
+                logger.warning("Automatic login not available: %s", error)
+                self.stop_waiting()
+                self.status.setText(text("login_auto_unavailable"))
+                self.manual_part.setVisible(True)
+
+    def _wait_timed_out(self) -> None:
+        """macOS: stop waiting for the browser after WAIT_LIMIT_MS."""
+        self.status.setText(text("login_timeout"))
+
+    def receive_url(self, redirect_url: str) -> None:
+        """macOS: check a moodlemobile:// URL that the system handed to the app.
+
+        It is only accepted while a login attempt exists (its passport) and no
+        check is running; anything else is ignored, logging only its shape.
+        """
+        if self._passport and not self._worker.is_busy():
             self.stop_waiting()
-            self.status.setText(text("login_auto_unavailable"))
-            self.manual_part.setVisible(True)
+            self._check(redirect_url)
+        else:
+            logger.info("Login URL ignored: %s", auth.redirect_shape(redirect_url))
+            if not self._passport:
+                self.status.setText(text("login_need_browser_first"))
 
     def stop_waiting(self) -> None:
-        """Close the socket and remove the URL handler (safe to call twice)."""
+        """Stop the timers, close the socket and remove the URL handler (safe to call twice)."""
         self._timer.stop()
+        self._mac_timer.stop()
         if self._server is not None:
             self._server.close()
             self._server = None
-        if sys.platform in ("win32", "linux"):  # macOS registers no handler yet
+        if sys.platform in ("win32", "linux"):  # the macOS bundle declares the scheme
             try:
                 url_handler.unregister(self._app.app_dir)
             except OSError as error:

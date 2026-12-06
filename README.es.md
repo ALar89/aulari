@@ -205,6 +205,8 @@ pyinstaller --clean --noconfirm aulari.spec
 packaging/make_dmg.sh Aulari-prueba.dmg
 ```
 
+La disposición de la ventana de la imagen de disco está en `packaging/dmg_layout.py` (la escribe [dmgbuild](https://pypi.org/project/dmgbuild/)); su fondo se vuelve a dibujar con `python packaging/make_dmg_background.py`.
+
 Las capturas de este README salen de la ventana real con un campus inventado: `python packaging/make_screenshots.py` las vuelve a hacer (Windows, tema claro, en inglés y castellano).
 
 Las decisiones de diseño, lo verificado y los riesgos están en [`docs/design.md`](docs/design.md).
