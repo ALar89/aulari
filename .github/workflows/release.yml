@@ -1,4 +1,4 @@
-# Build Aulari.exe, Aulari.app and the Linux folder on GitHub (never on a personal computer,
+# Build Aulari.exe and the Linux folder (and Aulari.app, off until 0.10) on GitHub (never on a personal computer,
 # design section 11) when a version tag such as v0.1.0 is pushed, and publish
 # them as a release with their SHA-256 and a build provenance attestation.
 name: Release
@@ -82,7 +82,10 @@ jobs:
 
   # macOS app (Apple Silicon) in a .dmg, added to the release the Windows job
   # created. It runs after it, so a macOS failure never blocks the Windows release.
+  # Off since 0.9.0: the Qt interface is not yet tested on a Mac (D14); it comes
+  # back in 0.10. The tests still run on macOS in ci.yml.
   build-macos:
+    if: false
     needs: build
     runs-on: macos-latest
     steps:

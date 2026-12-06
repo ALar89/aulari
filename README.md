@@ -12,22 +12,24 @@ Aulari is a desktop app for students. It downloads the files of your courses fro
 
 ## Features
 
-- **Login with your university's single sign-on** (for example CAS): you log in in your own browser and, on Windows and Linux, the app receives the session by itself (on macOS you copy one address by hand for now, see below). No password is typed into the app, except on campuses that allow no browser login at all (such as Caronte): there the app asks for your username and password, sends them only to that campus over HTTPS and never stores them.
+- **One window with a sidebar**: Courses, News, Submissions, Grades, Announcements and Calendar, plus Settings. Light or dark theme, or the one of your system.
+- **Login with your university's single sign-on** (for example CAS): you log in in your own browser and the app receives the session by itself. No password is typed into the app, except on campuses that allow no browser login at all (such as Caronte): there the app asks for your username and password, sends them only to that campus over HTTPS and never stores them.
 - **Tidy folders**: `<destination>/<academic year>/<course>/<NN - section>/`, with short course aliases (`Camps i Ones Electromagnètiques` → `CiOE`) that you can rename.
 - **Fits the folders you already have**: rename each academic year folder (`2026-27` → `2n Curs`) and, if you like, keep the campus material in a subfolder of each course (`BD/Campus/`) next to your own notes. You can change both at any time; Aulari moves only what it downloaded.
 - **Names with or without spaces**: keep them as they come (`01 - Tema 1/Tema 5.pdf`) or use `_` or `-` instead (`01_Tema_1/Tema_5.pdf`). Changing it later renames what was already downloaded, and changing back restores the original names.
 - **Nothing is ever overwritten**: when a teacher uploads a new version, it is saved next to the old one as `Name (YYYY-MM-DD).ext`. Files removed from Moodle stay on your disk.
 - **Files from resources, folders, pages and assignment statements**, plus external links as `.url` shortcuts. Programming activities (VPL, as on Caronte) get a `.url` shortcut to their page, where the statement is.
-- **Calendar**: your deadlines in an `.ics` file you can import into any calendar app (tested with Proton Calendar, re-importing does not duplicate events).
-- **Upcoming deadlines**, **new announcements**, **your submissions** (status, grade, teacher comments) and **your grades** inside the app.
+- **Calendar**: a month view of your submissions, quizzes and other events, where a click on a day shows them in full; it can show several campuses at once. Your deadlines also go into an `.ics` file you can import into any calendar app (tested with Proton Calendar, re-importing does not duplicate events).
+- **Upcoming deadlines**, **announcements**, **your submissions** (status, grade, teacher comments) and **your grades** with the detail of every graded item, inside the app. You can mark announcements as read, submissions done on paper as done, and files as seen or not seen: these marks stay in Aulari and nothing is sent to Moodle.
+- **Other spaces**: courses that are not subjects (coordination, tutoring, student spaces…) are listed apart, and you can move any of them.
 - **`Novedades.txt`**: a log of what each sync added or updated.
 - **Recover deleted files**, open course folders, several academic years.
 
 ## Requirements
 
-- Windows 10 or 11, macOS on a Mac with Apple Silicon (M1 or later), or Linux on a 64-bit PC (x86_64).
+- Windows 10 or 11, or Linux on a 64-bit PC (x86_64). For a Mac, see [macOS](#macos).
 - A Moodle site with the mobile app service enabled (most universities have it, because the official Moodle app needs it).
-- To run from source: Python 3.14 (on macOS, the python.org installer, which includes Tk).
+- To run from source: Python 3.14.
 
 ## Installation
 
@@ -39,21 +41,13 @@ The installer is not code-signed yet, so the first time Windows SmartScreen show
 
 Optionally, check the download first: the release includes its SHA-256 (`Get-FileHash Aulari-Setup-<version>.exe`) and a build provenance attestation (`gh attestation verify Aulari-Setup-<version>.exe --repo ALar89/aulari`).
 
-**Updating:** when you open Aulari, it tells you (at most once a day) if there is a newer version and offers to open its download page. Run the new installer over the old one: your settings and session are kept, because they are stored outside the program folder. You can turn the notice off in the main window.
+**Updating:** when you open Aulari, it tells you (at most once a day) if there is a newer version and offers to open its download page. Run the new installer over the old one: your settings and session are kept, because they are stored outside the program folder. You can turn the notice off in *Settings*.
 
 The release also has `Aulari-<version>-windows.zip`, the same program as a folder you unzip anywhere and run without installing.
 
 ### macOS
 
-Download `Aulari-<version>-macos-arm64.dmg` from the [releases](https://github.com/ALar89/aulari/releases), open it and drag **Aulari** to **Applications**.
-
-The app is **not signed or notarized by Apple** (that needs a paid Apple developer account), so the first time macOS blocks it with a message saying that Apple could not verify it. To open it:
-
-1. Open Aulari once and close the message.
-2. Go to **System Settings → Privacy & Security**, scroll down to *Security* and press **Open Anyway** next to the message about Aulari.
-3. Confirm with your password or Touch ID. macOS will not ask again for this version.
-
-Optionally, check the download first: the release includes its SHA-256 (`shasum -a 256 -c Aulari-<version>-macos-arm64.dmg.sha256`) and a build provenance attestation (`gh attestation verify Aulari-<version>-macos-arm64.dmg --repo ALar89/aulari`).
+Version 0.9.0, with the new window, is for Windows and Linux only: it has not been tested on a Mac yet. The Mac version comes back in 0.10. Until then, Mac users can keep using [version 0.8.1](https://github.com/ALar89/aulari/releases/tag/v0.8.1), with the previous window (its README explains how to install it).
 
 ### Linux
 
@@ -98,7 +92,7 @@ pip install --no-deps -e .
 python -m aulari
 ```
 
-macOS, in Terminal:
+macOS, in Terminal (the new window is not tested on a Mac yet):
 
 ```bash
 git clone https://github.com/ALar89/aulari.git
@@ -110,7 +104,7 @@ pip install --no-deps -e .
 python -m aulari
 ```
 
-Linux, with Python 3.14 and Tk (`requirements-linux.txt` adds the Secret Service packages that `keyring` needs on Linux):
+Linux, with Python 3.14 (`requirements-linux.txt` adds the Secret Service packages that `keyring` needs on Linux):
 
 ```bash
 git clone https://github.com/ALar89/aulari.git
@@ -124,12 +118,12 @@ python -m aulari
 
 ## How to use it
 
-1. **Log in**: press *Abrir navegador*, log in to your campus as usual and accept when the browser asks to open the app. The window continues by itself.
-   On macOS, automatic login is not available yet. In Google Chrome or another Chromium-based browser, open a new tab with the developer tools recording (*Network* → *Preserve log*), press **Copy login address** in Aulari and paste it into that tab. After logging in, copy the `Location` header of the `launch.php` request (status 302, it starts with `moodlemobile://`) and paste it into the app. The login screen shows these steps. This also works when your campus session is still open in the browser, which redirects at once and leaves the tab blank.
-2. **Choose your courses** with the checkboxes and a **destination folder**.
-3. Press **Sincronizar**. The summary shows what is new; the calendar is exported to `<destination>/<academic year>/calendari.ics`.
+1. **Log in**: write the address of your campus (or pick a suggestion; *Where do I find the address?* explains it) and press **Continue**. Then press **Log in with the browser**, log in to your campus as usual and accept when the browser asks to open the app. The window continues by itself. On campuses without browser login (such as Caronte), type your username and password instead.
+2. The first time, Aulari proposes which courses are **other spaces**; change it if needed.
+3. **Choose your courses** with the checkboxes and a **destination folder**.
+4. Press **Sync**. The summary shows what is new; the calendar is exported to `<destination>/<academic year>/calendari.ics`.
 
-The interface is available in Catalan, Spanish and English (selector at the bottom of the window; by default it follows the Windows language).
+The interface is available in Catalan, Spanish and English, with a light or dark theme (*Settings → Appearance and language*; by default they follow your system).
 
 ## Where your data is stored
 
@@ -158,9 +152,8 @@ The material of your courses belongs to its authors and is for enrolled students
 
 ## Limitations
 
-- Windows, macOS (Apple Silicon) and Linux (x86_64) only.
+- Windows and Linux (x86_64) only in this version; for a Mac, version 0.8.1.
 - On Linux, downloaded files are not marked as coming from the internet and external links are saved as Windows `.url` shortcuts. The notice after an automatic sync needs the desktop to share its display with systemd, as GNOME and KDE Plasma do.
-- On macOS, automatic login and automatic sync are not available yet, the app is not notarized, downloaded files are not marked as coming from the internet, and external links are saved as Windows `.url` shortcuts. After an update, macOS may ask again whether Aulari can use the Keychain.
 - The HTML text of pages and videos from external platforms are not downloaded.
 - One computer per destination folder (another computer can take over the folder).
 

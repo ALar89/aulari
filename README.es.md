@@ -12,22 +12,24 @@ Aulari es una aplicación de escritorio para estudiantes. Descarga los archivos 
 
 ## Funciones
 
-- **Inicio de sesión con el sistema de acceso de tu universidad** (por ejemplo, CAS): inicias sesión en tu propio navegador y, en Windows y Linux, la aplicación recibe la sesión sola (en macOS, de momento, copias una dirección a mano; ver más abajo). No se escribe ninguna contraseña en la aplicación, salvo en los campus que no permiten iniciar sesión con el navegador (como Caronte): allí la aplicación pide tu usuario y contraseña, los envía solo a ese campus por HTTPS y nunca los guarda.
+- **Una ventana con barra lateral**: Asignaturas, Novedades, Entregas, Notas, Avisos y Calendario, además de Ajustes. Tema claro u oscuro, o el de tu sistema.
+- **Inicio de sesión con el sistema de acceso de tu universidad** (por ejemplo, CAS): inicias sesión en tu propio navegador y la aplicación recibe la sesión sola. No se escribe ninguna contraseña en la aplicación, salvo en los campus que no permiten iniciar sesión con el navegador (como Caronte): allí la aplicación pide tu usuario y contraseña, los envía solo a ese campus por HTTPS y nunca los guarda.
 - **Carpetas ordenadas**: `<destino>/<curso académico>/<asignatura>/<NN - sección>/`, con alias cortos de asignatura (`Camps i Ones Electromagnètiques` → `CiOE`) que puedes cambiar.
 - **Se adapta a las carpetas que ya tienes**: cambia el nombre de la carpeta de cada curso académico (`2026-27` → `2n Curs`) y, si quieres, guarda el material del campus en una subcarpeta de cada asignatura (`BD/Campus/`), al lado de tus apuntes. Puedes cambiar las dos cosas cuando quieras; Aulari solo mueve lo que descargó.
 - **Nombres con o sin espacios**: tal como vienen (`01 - Tema 1/Tema 5.pdf`) o con `_` o `-` en su lugar (`01_Tema_1/Tema_5.pdf`). Cambiarlo después renombra lo ya descargado, y volver atrás recupera los nombres originales.
 - **Nunca se sobrescribe nada**: cuando un profesor sube una versión nueva, se guarda al lado de la antigua como `Nombre (AAAA-MM-DD).ext`. Los archivos eliminados del campus se quedan en tu disco.
 - **Archivos de recursos, carpetas, páginas y enunciados de tareas**, y los enlaces externos como accesos directos `.url`. Las actividades de programación (VPL, como en Caronte) tienen un acceso directo `.url` a su página, donde está el enunciado.
-- **Calendario**: tus entregas en un archivo `.ics` que puedes importar en cualquier calendario (probado con Proton Calendar; al volver a importar no se duplican los eventos).
-- **Próximas entregas**, **avisos nuevos**, **tus entregas** (estado, nota y comentarios del profesor) y **tus calificaciones** dentro de la aplicación.
+- **Calendario**: vista de mes con tus entregas, cuestionarios y otros eventos, donde un clic en un día los muestra completos; puede mostrar varios campus a la vez. Tus entregas también van a un archivo `.ics` que puedes importar en cualquier calendario (probado con Proton Calendar; al volver a importar no se duplican los eventos).
+- **Próximas entregas**, **avisos**, **tus entregas** (estado, nota y comentarios del profesor) y **tus calificaciones** con el detalle de cada elemento calificado, dentro de la aplicación. Puedes marcar avisos como leídos, entregas hechas en papel como hechas y archivos como vistos o no vistos: estas marcas se quedan en Aulari y no se envía nada a Moodle.
+- **Otros espacios**: los cursos que no son asignaturas (coordinación, tutorías, espacios del estudiante…) salen aparte, y puedes mover cualquiera.
 - **`Novedades.txt`**: un registro de lo que ha añadido o actualizado cada sincronización.
 - **Recuperar archivos borrados**, abrir la carpeta de cada asignatura y varios cursos académicos.
 
 ## Requisitos
 
-- Windows 10 u 11, macOS en un Mac con Apple Silicon (M1 o posterior), o Linux en un PC de 64 bits (x86_64).
+- Windows 10 u 11, o Linux en un PC de 64 bits (x86_64). Para un Mac, ver [macOS](#macos).
 - Un sitio Moodle con el servicio de la app móvil activado (la mayoría de universidades lo tienen, porque la app oficial de Moodle lo necesita).
-- Para ejecutarla desde el código fuente: Python 3.14 (en macOS, el instalador de python.org, que incluye Tk).
+- Para ejecutarla desde el código fuente: Python 3.14.
 
 ## Instalación
 
@@ -39,21 +41,13 @@ El instalador todavía no está firmado, así que la primera vez Windows SmartSc
 
 Si quieres, comprueba antes la descarga: la versión incluye su SHA-256 (`Get-FileHash Aulari-Setup-<versión>.exe`) y una atestación de procedencia (`gh attestation verify Aulari-Setup-<versión>.exe --repo ALar89/aulari`).
 
-**Actualizar:** al abrir Aulari, te avisa (como mucho una vez al día) si hay una versión nueva y te ofrece abrir su página de descarga. Ejecuta el instalador nuevo encima del anterior: la configuración y la sesión se conservan, porque se guardan fuera de la carpeta del programa. Puedes desactivar el aviso en la ventana principal.
+**Actualizar:** al abrir Aulari, te avisa (como mucho una vez al día) si hay una versión nueva y te ofrece abrir su página de descarga. Ejecuta el instalador nuevo encima del anterior: la configuración y la sesión se conservan, porque se guardan fuera de la carpeta del programa. Puedes desactivar el aviso en *Ajustes*.
 
 La versión incluye también `Aulari-<versión>-windows.zip`, el mismo programa en una carpeta que descomprimes donde quieras y ejecutas sin instalar.
 
 ### macOS
 
-Descarga `Aulari-<versión>-macos-arm64.dmg` de las [versiones](https://github.com/ALar89/aulari/releases), ábrelo y arrastra **Aulari** a **Aplicaciones**.
-
-La aplicación **no está firmada ni notarizada por Apple** (hace falta una cuenta de desarrollador de Apple, de pago), así que la primera vez macOS la bloquea con un mensaje que dice que Apple no ha podido verificarla. Para abrirla:
-
-1. Abre Aulari una vez y cierra el mensaje.
-2. Ve a **Ajustes del Sistema → Privacidad y seguridad**, baja hasta *Seguridad* y pulsa **Abrir igualmente** junto al mensaje sobre Aulari.
-3. Confirma con tu contraseña o Touch ID. macOS no volverá a preguntar para esta versión.
-
-Si quieres, comprueba antes la descarga: la versión incluye su SHA-256 (`shasum -a 256 -c Aulari-<versión>-macos-arm64.dmg.sha256`) y una atestación de procedencia (`gh attestation verify Aulari-<versión>-macos-arm64.dmg --repo ALar89/aulari`).
+La versión 0.9.0, con la ventana nueva, es solo para Windows y Linux: todavía no se ha probado en un Mac. La versión para Mac vuelve en la 0.10. Mientras tanto, en un Mac puedes seguir usando la [versión 0.8.1](https://github.com/ALar89/aulari/releases/tag/v0.8.1), con la ventana anterior (su README explica cómo instalarla).
 
 ### Linux
 
@@ -98,7 +92,7 @@ pip install --no-deps -e .
 python -m aulari
 ```
 
-macOS, en Terminal:
+macOS, en Terminal (la ventana nueva aún no se ha probado en un Mac):
 
 ```bash
 git clone https://github.com/ALar89/aulari.git
@@ -110,7 +104,7 @@ pip install --no-deps -e .
 python -m aulari
 ```
 
-Linux, con Python 3.14 y Tk (`requirements-linux.txt` añade los paquetes de Secret Service que `keyring` necesita en Linux):
+Linux, con Python 3.14 (`requirements-linux.txt` añade los paquetes de Secret Service que `keyring` necesita en Linux):
 
 ```bash
 git clone https://github.com/ALar89/aulari.git
@@ -124,12 +118,12 @@ python -m aulari
 
 ## Cómo se usa
 
-1. **Inicia sesión**: pulsa *Abrir navegador*, entra en tu campus como siempre y acepta cuando el navegador pregunte si quieres abrir la aplicación. La ventana continúa sola.
-   En macOS el inicio de sesión automático aún no está disponible. En Google Chrome u otro navegador basado en Chromium, abre una pestaña nueva con las herramientas de desarrollo grabando (*Red* → *Conservar registro*), pulsa **Copiar dirección de inicio** en Aulari y pégala en esa pestaña. Después de iniciar sesión, copia la cabecera `Location` de la petición `launch.php` (estado 302, empieza por `moodlemobile://`) y pégala en la aplicación. La pantalla de inicio de sesión muestra estos pasos. También funciona si tu sesión del campus sigue abierta en el navegador, que redirige al instante y deja la pestaña en blanco.
-2. **Elige tus asignaturas** con las casillas y una **carpeta de destino**.
-3. Pulsa **Sincronizar**. El resumen muestra lo nuevo; el calendario se exporta a `<destino>/<curso académico>/calendari.ics`.
+1. **Inicia sesión**: escribe la dirección de tu campus (o elige una sugerencia; *¿Dónde encuentro la dirección?* lo explica) y pulsa **Continuar**. Después pulsa **Iniciar sesión en el navegador**, entra en tu campus como siempre y acepta cuando el navegador pregunte si quieres abrir la aplicación. La ventana continúa sola. En los campus sin inicio de sesión en el navegador (como Caronte), escribe tu usuario y contraseña.
+2. La primera vez, Aulari propone qué cursos son **otros espacios**; cámbialo si hace falta.
+3. **Elige tus asignaturas** con las casillas y una **carpeta de destino**.
+4. Pulsa **Sincronizar**. El resumen muestra lo nuevo; el calendario se exporta a `<destino>/<curso académico>/calendari.ics`.
 
-La interfaz está en catalán, castellano e inglés (selector en la parte inferior de la ventana; por defecto sigue el idioma de Windows).
+La interfaz está en catalán, castellano e inglés, con tema claro u oscuro (*Ajustes → Apariencia e idioma*; por defecto siguen tu sistema).
 
 ## Dónde se guardan tus datos
 
@@ -158,9 +152,8 @@ El material de las asignaturas pertenece a sus autores y es para los estudiantes
 
 ## Limitaciones
 
-- Solo Windows, macOS (Apple Silicon) y Linux (x86_64).
+- En esta versión, solo Windows y Linux (x86_64); para un Mac, la versión 0.8.1.
 - En Linux, los archivos descargados no se marcan como procedentes de internet y los enlaces externos se guardan como accesos directos `.url` de Windows. El aviso después de una sincronización automática necesita que el escritorio comparta su pantalla con systemd, como hacen GNOME y KDE Plasma.
-- En macOS aún no hay inicio de sesión ni sincronización automáticos, la aplicación no está notarizada, los archivos descargados no se marcan como procedentes de internet y los enlaces externos se guardan como accesos directos `.url` de Windows. Después de una actualización, macOS puede volver a preguntar si Aulari puede usar el Llavero.
 - No se descargan el texto HTML de las páginas ni los vídeos de plataformas externas.
 - Un solo equipo por carpeta de destino (otro equipo puede tomar el relevo).
 

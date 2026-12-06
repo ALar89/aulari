@@ -317,6 +317,11 @@ Todas las funciones responden a un estudiante en e-aules:
 - Desinstalar el `.deb` no borra el temporizador de systemd del usuario (`dpkg` funciona como administrador, no en la sesión del usuario): el README pide desactivar antes la sincronización automática.
 - Publicada el 2026-12-03: `Aulari-Setup-v0.8.1.exe` (16 MB, `6247a14d…0efa307`), `Aulari-v0.8.1-windows.zip` (18 MB, `0ba0f5fe…1438b2`), `Aulari-v0.8.1-macos-arm64.dmg` (19 MB, `41a7cf70…7beab7`), `Aulari-v0.8.1-linux-amd64.deb` (32 MB, `f9bd2212…a4d50c`) y `Aulari-v0.8.1-linux-x86_64.tar.gz` (40 MB, `2d494f2c…6eaa72`), cada uno con su `.sha256` y su atestación de procedencia, comprobadas en la API de GitHub. Los seis trabajos en verde, incluida la instalación del `.deb` en el ordenador de GitHub. Probado por el usuario el mismo día en la máquina virtual de Ubuntu: se instala desde el Centro de aplicaciones (con el aviso «Potentially unsafe» de cualquier `.deb` de fuera), Aulari sale en el menú y en el dock con su logotipo y conserva la sesión y la configuración. Antes de instalar, el Centro de aplicaciones muestra un icono genérico y «Unknown publisher»: con un `.deb` descargado solo lee lo que da PackageKit, y eso solo cambiaría con un repositorio apt propio con metadatos DEP-11; se deja así.
 
+### Versión 0.9.0 (en preparación, 2026-12-06)
+
+- Primera versión con la interfaz Qt (Fase 6.1–6.5, confirmadas por el usuario en Windows y en Ubuntu). La interfaz Tkinter sigue disponible con `--tk` hasta la 6.7.
+- **Solo Windows y Linux** (decidido por el usuario el 2026-12-06): el trabajo `build-macos` de `release.yml` está desactivado (`if: false`) porque la interfaz Qt no se ha probado en un Mac (D14). Vuelve en la 0.10. Los tests siguen pasando en macOS en `ci.yml`. Los README remiten a la 0.8.1 para Mac.
+
 ### Fase 6.5: empaquetado con Qt (2026-12-05)
 
 - **Paquete de Qt:** `PySide6-Essentials` (decidido por el usuario el 2026-12-05), no el `PySide6` completo, que añade Addons, Pdf y WebEngine. Aulari solo usa QtCore, QtGui, QtWidgets y QtSvg, todos en Essentials. Los 391 tests pasan con solo Essentials instalado. Desinstalar `PySide6` encima de Essentials borra archivos compartidos de la carpeta `PySide6`: hay que reinstalar Essentials con `--force-reinstall`.
