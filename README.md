@@ -49,8 +49,6 @@ The release also has `Aulari-<version>-windows.zip`, the same program as a folde
 
 ### macOS
 
-> **Not tested on a Mac yet.** The new window comes to the Mac in 0.9.1 together with automatic login and automatic sync, built and tested automatically on GitHub's Macs but not yet tried by a person. If something does not work, please [open an issue](https://github.com/ALar89/aulari/issues); [version 0.8.1](https://github.com/ALar89/aulari/releases/tag/v0.8.1), with the previous window, is still available.
-
 Download the `.dmg` for your Mac from the [releases](https://github.com/ALar89/aulari/releases/latest): `Aulari-<version>-macos-arm64.dmg` for Apple Silicon (M1 or later) or `Aulari-<version>-macos-x86_64.dmg` for Intel (*Apple menu → About This Mac* says which one you have). Open it and drag **Aulari** to **Applications**; run it from there, not from the disk image, or automatic sync cannot be turned on.
 
 The app is **not signed or notarized by Apple** (that needs a paid Apple developer account), so the first time macOS blocks it with a message saying that Apple could not verify it. To open it:
@@ -196,7 +194,6 @@ The material of your courses belongs to its authors and is for enrolled students
 
 ## Limitations
 
-- The Mac version has not been tried by a person yet (see [macOS](#macos)).
 - On Linux, downloaded files are not marked as coming from the internet and external links are saved as Windows `.url` shortcuts. The notice after an automatic sync needs the desktop to share its display with systemd, as GNOME and KDE Plasma do.
 - The HTML text of pages and videos from external platforms are not downloaded.
 - One computer per destination folder (another computer can take over the folder).

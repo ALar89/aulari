@@ -49,8 +49,6 @@ La versión incluye también `Aulari-<versión>-windows.zip`, el mismo programa 
 
 ### macOS
 
-> **Todavía sin probar en un Mac.** La ventana nueva llega al Mac en la 0.9.1, junto con el inicio de sesión y la sincronización automáticos, compilada y probada automáticamente en los Mac de GitHub, pero aún no la ha probado una persona. Si algo no funciona, [abre una incidencia](https://github.com/ALar89/aulari/issues); la [versión 0.8.1](https://github.com/ALar89/aulari/releases/tag/v0.8.1), con la ventana anterior, sigue disponible.
-
 Descarga el `.dmg` de tu Mac de las [versiones](https://github.com/ALar89/aulari/releases/latest): `Aulari-<versión>-macos-arm64.dmg` para Apple Silicon (M1 o posterior) o `Aulari-<versión>-macos-x86_64.dmg` para Intel (*menú Apple → Acerca de este Mac* te dice cuál tienes). Ábrelo y arrastra **Aulari** a **Aplicaciones**; ábrelo desde allí, no desde la imagen de disco, o no se podrá activar la sincronización automática.
 
 La aplicación **no está firmada ni notarizada por Apple** (hace falta una cuenta de desarrollador de pago), así que la primera vez macOS la bloquea con un mensaje que dice que Apple no ha podido verificarla. Para abrirla:
@@ -196,7 +194,6 @@ El material de las asignaturas pertenece a sus autores y es para los estudiantes
 
 ## Limitaciones
 
-- La versión para Mac aún no la ha probado una persona (ver [macOS](#macos)).
 - En Linux, los archivos descargados no se marcan como procedentes de internet y los enlaces externos se guardan como accesos directos `.url` de Windows. El aviso después de una sincronización automática necesita que el escritorio comparta su pantalla con systemd, como hacen GNOME y KDE Plasma.
 - No se descargan el texto HTML de las páginas ni los vídeos de plataformas externas.
 - Un solo equipo por carpeta de destino (otro equipo puede tomar el relevo).
