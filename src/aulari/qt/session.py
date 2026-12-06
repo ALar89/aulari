@@ -37,6 +37,7 @@ class Session(QObject):
     sync_finished = Signal(object)  # SyncResult, or list[SiteSyncResult] for every year
     sync_failed = Signal(object)  # the exception
     sync_ended = Signal()  # after any of the two above
+    marks_changed = Signal(object)  # submissions or quizzes marked or unmarked as done
 
     def __init__(self, app: CampusApp, worker: Worker, parent: QObject | None = None) -> None:
         """Start with no courses loaded."""

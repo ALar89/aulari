@@ -7,13 +7,18 @@ logged and never written to disk (except the 'seen' announcement ids).
 
 from dataclasses import dataclass
 
-from aulari.calendar_export import plain_text
+from aulari.calendar_export import CalendarEvent, plain_text
 from aulari.moodle_client import InvalidTokenError, MoodleClient, MoodleError, array_param
 from aulari.registry import Registry
 
 NEWS_FORUM_TYPE = "news"
 STATUS_SUBMITTED = "submitted"
 STATUS_ERROR = "error"
+# A quiz in the submissions list: Moodle's attempts are not read (the user
+# may try again for a better grade), so only the user marks it as done.
+STATUS_QUIZ = "quiz"
+QUIZ_MODULE = "quiz"
+QUIZ_CLOSE = "close"
 NO_VALUE = "—"
 
 
@@ -51,6 +56,7 @@ class SubmissionRow:
     has_comments: bool
     assignment_id: int = 0
     done: bool = False  # marked as done in Aulari only; Moodle never hears of it
+    quiz_id: int = 0  # set instead of assignment_id for a quiz
 
 
 @dataclass(frozen=True)
@@ -233,11 +239,58 @@ def submissions(client: MoodleClient, aliases: dict[int, str]) -> list[Submissio
             alias = aliases.get(int(course.get("id", 0)), "")
             for assignment in course.get("assignments", []):
                 result.append(_submission_row(client, alias, assignment))
-    result.sort(key=_row_due)
+    result.sort(key=row_due)
     return result
 
 
-def _row_due(row: SubmissionRow) -> tuple[int, str]:
+def submission_status(client: MoodleClient, assignment_id: int) -> str:
+    """Return the state of the user's submission ('new', 'submitted'...), or 'error'.
+
+    Raises: InvalidTokenError, requests.RequestException.
+    """
+    result = STATUS_ERROR
+    try:
+        data = client.call("mod_assign_get_submission_status", {"assignid": assignment_id})
+        submission = (data.get("lastattempt") or {}).get("submission") or {}
+        result = str(submission.get("status") or "new")
+    except InvalidTokenError:
+        raise
+    except MoodleError:
+        result = STATUS_ERROR
+    return result
+
+
+def quiz_rows(events: list[CalendarEvent], aliases: dict[int, str]) -> list[SubmissionRow]:
+    """Return one row per quiz found in the calendar events, sorted by due date.
+
+    Only quizzes with an event in the calendar window are known (no quiz
+    function is called). The due date is the quiz's closing time, or 0 if
+    it has only an opening event; the name comes from the closing event
+    when there is one.
+    """
+    by_quiz: dict[int, CalendarEvent] = {}
+    for event in events:
+        if event.modulename == QUIZ_MODULE and event.instance:
+            known = by_quiz.get(event.instance)
+            if known is None or event.eventtype == QUIZ_CLOSE:
+                by_quiz[event.instance] = event
+    result = [
+        SubmissionRow(
+            aliases.get(event.course_id, ""),
+            event.name,
+            event.timestart if event.eventtype == QUIZ_CLOSE else 0,
+            STATUS_QUIZ,
+            NO_VALUE,
+            False,
+            quiz_id=event.instance,
+        )
+        for event in by_quiz.values()
+    ]
+    result.sort(key=row_due)
+    return result
+
+
+def row_due(row: SubmissionRow) -> tuple[int, str]:
     """Sort key: due date (no date last), then name."""
     result = (row.duedate or 2**62, row.name)
     return result

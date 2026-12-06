@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-from aulari import calendar_export, scheduler, updates
+from aulari import calendar_export, extras, scheduler, updates
 from aulari.app import (
     AppError,
     CalendarData,
@@ -142,7 +142,7 @@ class ThemeTests(unittest.TestCase):
         """Every text colour has at least 4.5:1 contrast on its background."""
         for dark in (False, True):
             colors = theme.colors_for(dark)
-            for name in ("accent", "gold", "danger"):
+            for name in ("accent", "gold", "danger", "done", "late"):
                 ratio = contrast(colors[name], colors[f"on_{name}"])
                 self.assertGreaterEqual(ratio, MIN_CONTRAST, f"{name} dark={dark}")
 
@@ -380,6 +380,7 @@ class FakeApp:
             SubmissionRow("ALG", "P0", 0, "submitted", "8", False, 50),
         ]
         self.done_marks = set()
+        self.quiz_marks = set()
         self.settings.selected_courses = [1]
 
     def is_logged_in(self) -> bool:
@@ -455,12 +456,16 @@ class FakeApp:
         """Remember the last classification."""
         self.classified = (list(other_spaces), list(subjects))
 
-    def set_submissions_done(self, ids: list[int], done: bool) -> None:
-        """Add or remove done marks."""
+    def set_submissions_done(
+        self, ids: list[int], done: bool, quiz_ids: list[int] | None = None
+    ) -> None:
+        """Add or remove done marks; quiz marks are kept apart."""
         if done:
             self.done_marks.update(ids)
+            self.quiz_marks.update(quiz_ids or [])
         else:
             self.done_marks.difference_update(ids)
+            self.quiz_marks.difference_update(quiz_ids or [])
 
     def calendar_of_sites(self, _courses: list) -> CalendarData:
         """Return the calendar entries; the other campuses chosen are listed as failed."""
@@ -815,6 +820,37 @@ class MainWindowTests(unittest.TestCase):
         page.table.selectRow(labels.index(text("submission_done_local")))
         page.unmark_button.click()
         self.assertTrue(process_events_until(lambda: self.app.done_marks == set()))
+
+    def test_mark_a_quiz_done(self) -> None:
+        """A quiz row is marked by its quiz id, never as an assignment; the calendar reloads."""
+        self.app.tasks.append(
+            SubmissionRow("ALG", "Quiz 1", 0, extras.STATUS_QUIZ, "—", False, quiz_id=51)
+        )
+        reloads = []
+        self.window.session.marks_changed.connect(reloads.append)
+        self.show_section("nav_submissions")
+        page = self.window.submissions_page
+        labels = [page.table.item(index, 3).text() for index in range(page.table.rowCount())]
+        page.table.selectRow(labels.index(text("status_quiz")))
+        page.mark_done_button.click()
+        self.assertTrue(process_events_until(lambda: self.app.quiz_marks == {51}))
+        self.assertEqual(self.app.done_marks, set())
+        self.assertTrue(process_events_until(lambda: len(reloads) == 1))
+
+    def test_calendar_states_are_coloured(self) -> None:
+        """A done submission is green and a late quiz red; the legend shows both colours."""
+        now = int(datetime.now().astimezone().timestamp())
+        self.app.entries = [
+            CalendarEntry(now, "ALG", "P1", calendar_export.KIND_SUBMISSION, state="done"),
+            CalendarEntry(now, "ALG", "Quiz 1", calendar_export.KIND_QUIZ, state="late"),
+        ]
+        self.show_section("nav_calendar")
+        page = self.window.calendar_page
+        colors = theme.colors_for(theme.is_dark(QApplication.instance()))
+        self.assertIn(colors["done"], page.chips[0].styleSheet())
+        self.assertIn(colors["late"], page.chips[1].styleSheet())
+        self.assertIn(colors["done"], page.state_swatches["done"].styleSheet())
+        self.assertIn(colors["late"], page.state_swatches["late"].styleSheet())
 
     def test_calendar_page(self) -> None:
         """Today's events are labels in the grid; a kind can be hidden; other months are empty."""

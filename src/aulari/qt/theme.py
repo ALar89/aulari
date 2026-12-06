@@ -27,6 +27,11 @@ LIGHT_COLORS = {
     "on_gold": "#3A2C00",
     "danger": "#B42318",
     "on_danger": "#FFFFFF",
+    # Calendar: a submission or quiz done (light green) or missed (light red).
+    "done": "#D1FADF",
+    "on_done": "#05603A",
+    "late": "#FEE4E2",
+    "on_late": "#912018",
     "logo": "#1F3A8A",
     "logo_arrow": "#FFFFFF",
 }
@@ -37,6 +42,10 @@ DARK_COLORS = {
     "on_gold": "#3A2C00",
     "danger": "#F97066",
     "on_danger": "#2B0A07",
+    "done": "#1D4D36",
+    "on_done": "#D1FADF",
+    "late": "#5C1D16",
+    "on_late": "#FEE4E2",
     "logo": "#8AB4F8",
     "logo_arrow": "#0B1A33",
 }

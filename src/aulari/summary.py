@@ -116,6 +116,7 @@ def submission_rows(rows: list[SubmissionRow]) -> list[tuple[str, ...]]:
         "new": text("status_new"),
         "draft": text("status_draft"),
         "error": text("status_error"),
+        "quiz": text("status_quiz"),
     }
     result = [
         (

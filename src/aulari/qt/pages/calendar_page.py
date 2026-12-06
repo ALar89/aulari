@@ -5,7 +5,9 @@ with each event as a small label inside its day (submissions on a tint of
 the accent, quizzes outlined in the accent, other events on grey), and on
 the right the events of the chosen day in full (a click on a day or on one
 of its labels chooses it; today at first), the kinds to show and 'Export
-calendar'. With several saved campuses, 'Campus' chooses which others are
+calendar'. A submission or quiz that is done is drawn in light green, and
+one whose deadline passed without that in light red (app.event_state); the
+'Show' card explains both. With several saved campuses, 'Campus' chooses which others are
 shown next to the active one (their events come in the same grid). Events
 are fetched the
 first time the page is shown and after every sync, from 30 days ago to a
@@ -34,7 +36,7 @@ from PySide6.QtWidgets import (
 )
 
 from aulari import calendar_export
-from aulari.app import CalendarData, CalendarEntry
+from aulari.app import STATE_DONE, STATE_LATE, CalendarData, CalendarEntry
 from aulari.organizer import to_local_time
 from aulari.qt import theme
 from aulari.qt.pages.base import Page, bold_label, card, note_label
@@ -53,6 +55,8 @@ KIND_KEYS = {
     calendar_export.KIND_QUIZ: "calendar_kind_quiz",
     calendar_export.KIND_OTHER: "calendar_kind_other",
 }
+# Legend of the calendar states: state -> text key.
+STATE_KEYS = {STATE_DONE: "calendar_legend_done", STATE_LATE: "calendar_legend_late"}
 WEB_SCHEMES = ("http", "https")  # the only links 'Open on the campus' follows
 DAYS_PER_WEEK = 7
 MAX_CHIPS = 3  # labels shown inside a day; the rest is '+N'
@@ -149,6 +153,28 @@ def chip_colors(colors: dict[str, str], dark: bool, text_color: str) -> dict[str
             f"{shape} background: {NEUTRAL}; color: {text_color}; border: 1px solid transparent;"
         ),
     }
+    for state in STATE_KEYS:
+        fill = f"{shape} background: {colors[state]}; color: {colors['on_' + state]};"
+        result[style_key(calendar_export.KIND_SUBMISSION, state)] = (
+            f"{fill} border: 1px solid transparent;"
+        )
+        # A quiz keeps its outline, in the colour of its text.
+        result[style_key(calendar_export.KIND_QUIZ, state)] = (
+            f"{fill} border: 1px solid {colors['on_' + state]};"
+        )
+        result[state] = f"{fill} border: 1px solid transparent;"
+    return result
+
+
+def style_key(kind: str, state: str) -> str:
+    """Return the key of the style of a kind of event in a state ('quiz:late')."""
+    result = f"{kind}:{state}"
+    return result
+
+
+def entry_style(styles: dict[str, str], entry: CalendarEntry) -> str:
+    """Return the style of an event: its kind's, or its kind's in its state."""
+    result = styles.get(style_key(entry.kind, entry.state), styles[entry.kind])
     return result
 
 
@@ -233,6 +259,7 @@ class CalendarPage(Page):
         self.body.addLayout(columns, stretch=1)
         session.sync_finished.connect(self._invalidate)
         session.courses_changed.connect(self._invalidate)
+        session.marks_changed.connect(self._invalidate)
         theme.on_scheme_change(self._scheme_changed)
         session.worker.busy_changed.connect(self._set_busy)
         self._fill()
@@ -291,6 +318,15 @@ class CalendarPage(Page):
             show_layout.addLayout(row)
             self.filter_boxes[kind] = box
             self.swatches[kind] = swatch
+        self.state_swatches: dict[str, QLabel] = {}
+        for state, key in STATE_KEYS.items():
+            swatch = QLabel()
+            swatch.setFixedSize(SWATCH_WIDTH, SWATCH_HEIGHT)
+            row = QHBoxLayout()
+            row.addWidget(QLabel(text(key)), stretch=1)
+            row.addWidget(swatch)
+            show_layout.addLayout(row)
+            self.state_swatches[state] = swatch
         export_card, export_layout = card(text("calendar_export_title"))
         export_layout.addWidget(note_label(text("calendar_export_hint")))
         self.export_button = PrimaryButton(text("calendar_export"))
@@ -386,6 +422,8 @@ class CalendarPage(Page):
         styles = chip_colors(theme.colors_for(dark), dark, text_color)
         for kind, swatch in self.swatches.items():
             swatch.setStyleSheet(styles[kind] + " padding: 0;")
+        for state, swatch in self.state_swatches.items():
+            swatch.setStyleSheet(styles[state] + " padding: 0;")
         self.title.setText(month_title(self._year, self._month))
         kinds = {kind for kind, box in self.filter_boxes.items() if box.isChecked()}
         by_day: dict[date, list[CalendarEntry]] = {}
@@ -414,7 +452,7 @@ class CalendarPage(Page):
             widget.hide()
             widget.deleteLater()
         self.day_title.setText(day_title(self.selected_day))
-        widgets = [self._day_entry(entry, styles[entry.kind]) for entry in entries]
+        widgets = [self._day_entry(entry, entry_style(styles, entry)) for entry in entries]
         if not widgets:
             widgets = [note_label(text("calendar_day_none"))]
         for widget in widgets:
@@ -482,7 +520,7 @@ class CalendarPage(Page):
         layout.setSpacing(4)
         layout.addWidget(self._day_number(day, in_month), alignment=Qt.AlignmentFlag.AlignLeft)
         for entry in entries[:MAX_CHIPS]:
-            layout.addWidget(self._chip(entry, styles[entry.kind]))
+            layout.addWidget(self._chip(entry, entry_style(styles, entry)))
         if len(entries) > MAX_CHIPS:
             more = QLabel(text("calendar_more", count=len(entries) - MAX_CHIPS))
             more.setEnabled(False)

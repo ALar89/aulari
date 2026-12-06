@@ -20,7 +20,7 @@ from typing import Self
 
 from aulari.organizer import apply_space_style
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 STATE_PRESENT = "present"
 STATE_MISSING = "missing"
 STATE_REMOVED = "removed_in_moodle"
@@ -137,6 +137,15 @@ CREATE TABLE news_marks (
     version INTEGER NOT NULL,
     seen    INTEGER NOT NULL,
     PRIMARY KEY (site_id, file_id, version)
+);
+""",
+    # Quizzes the user marked as done (Moodle's attempts are not read: one
+    # may try again for a better grade). Only their ids; nothing goes to Moodle.
+    8: """
+CREATE TABLE done_quizzes (
+    site_id INTEGER NOT NULL REFERENCES sites (id),
+    quiz_id INTEGER NOT NULL,
+    PRIMARY KEY (site_id, quiz_id)
 );
 """,
 }
@@ -741,4 +750,29 @@ class Registry:
             else:
                 self._conn.executemany(
                     "DELETE FROM done_assignments WHERE site_id = ? AND assignment_id = ?", pairs
+                )
+
+    # --- quizzes marked as done ----------------------------------------
+
+    def done_quizzes(self, site_id: int) -> set[int]:
+        """Return the ids of the quizzes marked as done in Aulari."""
+        rows = self._conn.execute(
+            "SELECT quiz_id FROM done_quizzes WHERE site_id = ?", (site_id,)
+        ).fetchall()
+        result = {row["quiz_id"] for row in rows}
+        return result
+
+    def set_quizzes_done(self, site_id: int, quiz_ids: list[int], done: bool) -> None:
+        """Mark quizzes as done, or remove the mark."""
+        pairs = [(site_id, quiz_id) for quiz_id in quiz_ids]
+        with self._conn:
+            if done:
+                self._conn.executemany(
+                    "INSERT INTO done_quizzes (site_id, quiz_id) VALUES (?, ?) "
+                    "ON CONFLICT (site_id, quiz_id) DO NOTHING",
+                    pairs,
+                )
+            else:
+                self._conn.executemany(
+                    "DELETE FROM done_quizzes WHERE site_id = ? AND quiz_id = ?", pairs
                 )

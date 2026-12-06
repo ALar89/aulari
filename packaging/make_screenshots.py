@@ -23,9 +23,25 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QWidget
 
 from aulari import calendar_export
-from aulari.app import CalendarData, CalendarEntry, CourseChoice, Deadline, NewsItem, SyncResult
+from aulari.app import (
+    STATE_DONE,
+    STATE_LATE,
+    CalendarData,
+    CalendarEntry,
+    CourseChoice,
+    Deadline,
+    NewsItem,
+    SyncResult,
+)
 from aulari.config import Settings
-from aulari.extras import AnnouncementRow, CourseGrade, GradeItem, SubmissionRow
+from aulari.extras import (
+    STATUS_QUIZ,
+    AnnouncementRow,
+    CourseGrade,
+    GradeItem,
+    SubmissionRow,
+    row_due,
+)
 from aulari.qt import run, theme
 from aulari.qt.dialogs import SyncSummaryDialog
 from aulari.qt.main_window import MainWindow
@@ -49,6 +65,7 @@ DIM_ALPHA = 70  # how much the window behind a dialog is darkened (0-255)
 DIALOG_BORDER = "#8A8A8A"
 DEMO_SITE = "https://campus.example.edu/2026-27"
 DEMO_DESTINATION = r"C:\Users\Student\Documents\Campus"
+LEGEND_TOP_MARGIN = 4  # pixels above the legend's first swatch
 OTHER_SPACE_ID = 5  # 'Coordinació del Grau', proposed as another space
 
 # The moodlemobile:// handler lives in the user's registry or desktop files.
@@ -155,13 +172,32 @@ class DemoApp:
                 at(now, 9, 9), "AL", "Primer parcial", calendar_export.KIND_OTHER, DEMO_SITE
             ),
             CalendarEntry(
-                at(now, -5, 23), "FI", "Lliurament P1", calendar_export.KIND_SUBMISSION, DEMO_SITE
+                at(now, -5, 23),
+                "FI",
+                "Lliurament P1",
+                calendar_export.KIND_SUBMISSION,
+                DEMO_SITE,
+                state=STATE_DONE,
+            ),
+            CalendarEntry(
+                at(now, -3, 20),
+                "AL",
+                "Qüestionari 2",
+                calendar_export.KIND_QUIZ,
+                DEMO_SITE,
+                state=STATE_LATE,
             ),
         ]
         self.tasks = [
             SubmissionRow("FI", "Lliurament P2", at(now, 2, 23), "new", "—", False, 12),
             SubmissionRow("Càlcul", "Entrega problemes 2", at(now, 6, 23), "new", "—", False, 22),
             SubmissionRow("AL", "Exercicis tema 3", at(now, 13, 23), "draft", "—", False, 13),
+            SubmissionRow(
+                "AL", "Qüestionari 2", at(now, -3, 20), STATUS_QUIZ, "—", False, quiz_id=32
+            ),
+            SubmissionRow(
+                "AL", "Qüestionari 3", at(now, 2, 10), STATUS_QUIZ, "—", False, quiz_id=33
+            ),
             SubmissionRow("FI", "Lliurament P1", at(now, -5, 23), "submitted", "8,50", True, 11),
             SubmissionRow(
                 "Càlcul", "Entrega problemes 1", at(now, -12, 23), "submitted", "7,00", False, 21
@@ -235,8 +271,8 @@ class DemoApp:
         return list(self.rows)
 
     def submissions(self, _courses: list) -> list[SubmissionRow]:
-        """Return the assignments."""
-        return list(self.tasks)
+        """Return the assignments and quizzes by due date, as the app does."""
+        return sorted(self.tasks, key=row_due)
 
     def calendar_of_sites(self, _courses: list) -> CalendarData:
         """Return the calendar events."""
@@ -386,8 +422,19 @@ def take_calendar(window: MainWindow, app: DemoApp, folder: Path) -> None:
     chosen = (app.now + timedelta(days=2)).date()
     page._choose_day(chosen)  # noqa: SLF001 - the demo clicks a day
     settle(0.3)
-    day_card = page.day_title.parentWidget()
-    save_with_frames(window, [frame_of(day_card, window)], folder / "calendar.png")
+    # The done and missed labels, and the legend that explains them.
+    colors = theme.colors_for(dark=False)
+    coloured = [
+        frame_of(chip, window)
+        for chip in page.chips
+        if colors["done"] in chip.styleSheet() or colors["late"] in chip.styleSheet()
+    ]
+    legend = frame_of(page.state_swatches["done"], window).united(
+        frame_of(page.state_swatches["late"], window)
+    )
+    legend.setLeft(frame_of(page.filter_boxes[calendar_export.KIND_OTHER], window).left())
+    legend.setTop(legend.top() - LEGEND_TOP_MARGIN)
+    save_with_frames(window, [*coloured, legend], folder / "calendar.png")
 
 
 def take_submissions(window: MainWindow, folder: Path) -> None:

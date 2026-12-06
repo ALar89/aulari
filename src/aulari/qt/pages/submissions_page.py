@@ -1,10 +1,12 @@
-"""Submissions page: assignments of the selected courses and their state (RF17, 15.5).
+"""Submissions page: assignments and quizzes of the selected courses (RF17, 15.5).
 
 The list is fetched the first time the page is shown and after every sync,
 not at start: it needs one request per assignment. 'Due in N days' is drawn
 in gold for pending assignments due within DUE_SOON_DAYS. The user can mark
 assignments as done (handed in outside the campus, or not needed): the mark
-is kept in Aulari only, Moodle never hears of it.
+is kept in Aulari only, Moodle never hears of it. Quizzes come from the
+calendar and are done only when the user marks them (one may try again for
+a better grade). The calendar is told about every mark, to repaint it.
 """
 
 import dataclasses
@@ -159,16 +161,22 @@ class SubmissionsPage(Page):
         fit_columns(self.table)
 
     def _mark_selected(self, done: bool) -> None:
-        """Mark the selected assignments as done (True) or remove the mark (False)."""
+        """Mark the selected assignments and quizzes as done (True) or remove the mark."""
         indexes = self.table.selectionModel().selectedRows()
-        chosen = {self._shown[index.row()].assignment_id for index in indexes}
-        if chosen:
-            task = functools.partial(self._session.app.set_submissions_done, sorted(chosen), done)
+        rows = [self._shown[index.row()] for index in indexes]
+        assignments = sorted({row.assignment_id for row in rows if row.assignment_id})
+        quizzes = sorted({row.quiz_id for row in rows if row.quiz_id})
+        if rows:
+            task = functools.partial(
+                self._session.app.set_submissions_done, assignments, done, quizzes
+            )
             self._session.run(task, self._marked)
             updated = []
             for row in self._rows:
                 kept = row
-                if row.assignment_id in chosen:
+                if (row.assignment_id and row.assignment_id in assignments) or (
+                    row.quiz_id and row.quiz_id in quizzes
+                ):
                     kept = dataclasses.replace(row, done=done)
                 updated.append(kept)
             self._rows = updated
@@ -176,5 +184,6 @@ class SubmissionsPage(Page):
         else:
             self.status_message.emit(text("submissions_pick_one"))
 
-    def _marked(self, _value: object) -> None:
-        """Main thread: the mark is stored (the table already shows it)."""
+    def _marked(self, value: object) -> None:
+        """Main thread: the mark is stored (the table already shows it); tell the calendar."""
+        self._session.marks_changed.emit(value)

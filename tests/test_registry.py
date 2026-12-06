@@ -232,6 +232,7 @@ class OriginalNamesMigrationTests(RegistryTestCase):
             conn.execute("ALTER TABLE sites DROP COLUMN news_seen_at")
             conn.execute("DROP TABLE done_assignments")
             conn.execute("DROP TABLE news_marks")
+            conn.execute("DROP TABLE done_quizzes")
             conn.execute("PRAGMA user_version = 3")
         conn.close()
         self.registry = Registry(self.db_path)
@@ -286,6 +287,14 @@ class DoneAssignmentsTests(RegistryTestCase):
         self.assertEqual(self.registry.done_assignments(self.site), {6118, 6119})
         self.registry.set_assignments_done(self.site, [6119], done=False)
         self.assertEqual(self.registry.done_assignments(self.site), {6118})
+
+    def test_quizzes_are_kept_apart(self) -> None:
+        """A quiz and an assignment with the same id are marked separately."""
+        self.registry.set_quizzes_done(self.site, [6118, 77], done=True)
+        self.assertEqual(self.registry.done_quizzes(self.site), {6118, 77})
+        self.assertEqual(self.registry.done_assignments(self.site), set())
+        self.registry.set_quizzes_done(self.site, [77], done=False)
+        self.assertEqual(self.registry.done_quizzes(self.site), {6118})
 
 
 class FolderTests(RegistryTestCase):

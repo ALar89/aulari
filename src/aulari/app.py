@@ -83,6 +83,7 @@ class CalendarEntry:
     kind: str  # calendar_export.KIND_SUBMISSION, KIND_QUIZ or KIND_OTHER
     url: str = ""  # the activity on the campus, '' if the event has none
     site_url: str = ""  # the campus of the event
+    state: str = ""  # STATE_DONE or STATE_LATE for submissions and quizzes, else ''
 
 
 @dataclass
@@ -149,6 +150,34 @@ SITE_ERRORS = (
     keyring.errors.KeyringError,
     OSError,
 )
+
+
+# State of a submission or quiz in the calendar: done (handed in on the
+# campus or marked as done in Aulari) or late (its deadline passed without
+# that). A quiz is done only when the user marks it (its attempts are not read).
+STATE_DONE = "done"
+STATE_LATE = "late"
+ASSIGN_MODULE = "assign"
+ASSIGN_DUE = "due"
+
+
+def event_state(event: calendar_export.CalendarEvent, done: bool, now: int) -> str:
+    """Return the calendar state of an event: STATE_DONE, STATE_LATE or ''.
+
+    Only an assignment's due date and a quiz's closing time can be late;
+    any event of a done assignment or quiz is done.
+    """
+    result = ""
+    deadline = (event.modulename, event.eventtype) in {
+        (ASSIGN_MODULE, ASSIGN_DUE),
+        (extras.QUIZ_MODULE, extras.QUIZ_CLOSE),
+    }
+    if event.modulename in {ASSIGN_MODULE, extras.QUIZ_MODULE} and event.instance:
+        if done:
+            result = STATE_DONE
+        elif deadline and event.timestart < now:
+            result = STATE_LATE
+    return result
 
 
 def _event_start(event: calendar_export.CalendarEvent) -> int:
@@ -1118,30 +1147,48 @@ class CampusApp:
         return result
 
     def submissions(self, courses: list[CourseChoice]) -> list[extras.SubmissionRow]:
-        """Return the submission state of every assignment of the selected courses.
+        """Return the assignments and quizzes of the selected courses, by due date.
 
-        Each row also says whether the user marked it as done in Aulari.
+        Assignments carry their submission state; quizzes come from the
+        calendar events (no quiz function is called) and are done only when
+        the user marks them. Each row says whether it was marked as done in Aulari.
 
         Raises: AppError, MoodleError, requests.RequestException, OSError,
         RegistryError, sqlite3.Error.
         """
         aliases = self._aliases_for(courses, selected_only=True)
+        quizzes = []
         with self._client_factory(self.settings.site_url, self._token()) as client:
             rows = extras.submissions(client, aliases)
+            if aliases:
+                events = calendar_export.fetch_events(client, sorted(aliases), datetime.now(UTC))
+                quizzes = extras.quiz_rows(events, aliases)
         label = organizer.site_label(self.settings.site_url)
         with Registry(self.app_dir / REGISTRY_NAME) as registry:
-            done = registry.done_assignments(self._site_id(registry, label))
+            site_id = self._site_id(registry, label)
+            done = registry.done_assignments(site_id)
+            done_quizzes = registry.done_quizzes(site_id)
         result = [dataclasses.replace(row, done=row.assignment_id in done) for row in rows]
+        result.extend(
+            [dataclasses.replace(row, done=row.quiz_id in done_quizzes) for row in quizzes]
+        )
+        result.sort(key=extras.row_due)
         return result
 
-    def set_submissions_done(self, assignment_ids: list[int], done: bool) -> None:
-        """Mark assignments as done in Aulari, or remove the mark (nothing goes to Moodle).
+    def set_submissions_done(
+        self, assignment_ids: list[int], done: bool, quiz_ids: list[int] | None = None
+    ) -> None:
+        """Mark assignments and quizzes as done in Aulari, or remove the mark.
+
+        Nothing goes to Moodle.
 
         Raises: OSError, RegistryError, sqlite3.Error.
         """
         label = organizer.site_label(self.settings.site_url)
         with Registry(self.app_dir / REGISTRY_NAME) as registry:
-            registry.set_assignments_done(self._site_id(registry, label), assignment_ids, done)
+            site_id = self._site_id(registry, label)
+            registry.set_assignments_done(site_id, assignment_ids, done)
+            registry.set_quizzes_done(site_id, quiz_ids or [], done)
 
     def course_grades(self, courses: list[CourseChoice]) -> list[extras.CourseGrade]:
         """Return the overall grade of each course (all enrolled courses, RF18).
@@ -1253,13 +1300,18 @@ class CampusApp:
     def calendar_entries(self, courses: list[CourseChoice]) -> list[CalendarEntry]:
         """Return the events of the selected courses, from 30 days ago to a year ahead.
 
-        Raises: AppError, MoodleError, requests.RequestException.
+        Submissions and quizzes carry their state: done or late (event_state).
+
+        Raises: AppError, MoodleError, requests.RequestException, OSError,
+        RegistryError, sqlite3.Error.
         """
         aliases = self._aliases_for(courses, selected_only=True)
         result = []
         if aliases:
             with self._client_factory(self.settings.site_url, self._token()) as client:
                 events = calendar_export.fetch_events(client, sorted(aliases), datetime.now(UTC))
+                done = self._done_activities(client, events)
+            now = int(datetime.now(UTC).timestamp())
             result = [
                 CalendarEntry(
                     event.timestart,
@@ -1267,9 +1319,38 @@ class CampusApp:
                     event.name,
                     calendar_export.event_kind(event),
                     event.url,
+                    state=event_state(event, (event.modulename, event.instance) in done, now),
                 )
                 for event in sorted(events, key=_event_start)
             ]
+        return result
+
+    def _done_activities(
+        self, client: MoodleClient, events: list[calendar_export.CalendarEvent]
+    ) -> set[tuple[str, int]]:
+        """Return (module, id) of the assignments and quizzes of events that are done.
+
+        An assignment is done if it is handed in on the campus (one request
+        per assignment) or marked in Aulari; a quiz only if marked in Aulari.
+
+        Raises: InvalidTokenError, requests.RequestException, OSError,
+        RegistryError, sqlite3.Error.
+        """
+        label = organizer.site_label(self.settings.site_url)
+        with Registry(self.app_dir / REGISTRY_NAME) as registry:
+            site_id = self._site_id(registry, label)
+            marked = {(ASSIGN_MODULE, number) for number in registry.done_assignments(site_id)}
+            quizzes = registry.done_quizzes(site_id)
+        marked.update({(extras.QUIZ_MODULE, number) for number in quizzes})
+        assignments = {
+            event.instance
+            for event in events
+            if event.modulename == ASSIGN_MODULE and event.instance
+        }
+        result = set(marked)
+        for assignment_id in sorted(assignments - {number for _, number in marked}):
+            if extras.submission_status(client, assignment_id) == extras.STATUS_SUBMITTED:
+                result.add((ASSIGN_MODULE, assignment_id))
         return result
 
     def calendar_sites(self) -> list[str]:

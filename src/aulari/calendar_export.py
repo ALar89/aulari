@@ -47,6 +47,7 @@ class CalendarEvent:
     url: str
     modulename: str = ""  # activity of the event ('assign', 'quiz'...), '' for others
     eventtype: str = ""  # 'due', 'open', 'close', 'course', 'user', 'site'...
+    instance: int = 0  # id of the activity (assignment or quiz id), 0 for others
 
 
 KIND_SUBMISSION = "submission"
@@ -119,6 +120,7 @@ def event_from_moodle(data: dict) -> CalendarEvent:
         url=str(data.get("url") or ""),
         modulename=str(data.get("modulename") or ""),
         eventtype=str(data.get("eventtype") or ""),
+        instance=int(data.get("instance") or 0),
     )
     return result
 
