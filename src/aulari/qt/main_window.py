@@ -10,6 +10,7 @@ automatic sync task to this copy (D7) and looks for a new version.
 
 import functools
 import logging
+import sys
 import time
 from pathlib import Path
 
@@ -28,7 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aulari import __version__, updates, url_handler
+from aulari import __version__, auth, mac_url_handler, updates, url_handler
 from aulari.app import AppError, CampusApp, CourseChoice, SyncResult
 from aulari.config import default_site_url
 from aulari.messages import error_message
@@ -66,6 +67,24 @@ def newer_release_or_none() -> updates.Release | None:
     except (requests.RequestException, ValueError) as error:
         logger.info("Update check failed: %s", type(error).__name__)
     return result
+
+
+def bring_to_front(window: QWidget) -> None:
+    """macOS: show the window in front of the browser that just handed over a URL.
+
+    The browser hands the URL over without activating the app, so the window
+    would stay behind it; activate_app() does what a click on the Dock icon
+    does (pull request #9).
+    """
+    if window.isMinimized():
+        window.showNormal()
+    window.raise_()
+    window.activateWindow()
+    if sys.platform == "darwin":
+        try:
+            mac_url_handler.activate_app()
+        except OSError as error:
+            logger.warning("Could not bring the app to the front: %s", error)
 
 
 def first_connection(app: CampusApp, choices: list[CourseChoice]) -> bool:
@@ -247,6 +266,20 @@ class MainWindow(QMainWindow):
             self.show_main()
         else:
             self.show_login()
+
+    def receive_login_url(self, redirect_url: str) -> None:
+        """macOS: come to the front and give the redirect to the login screen.
+
+        On any other screen there is no login attempt, so it is ignored;
+        only its shape is logged, never the token.
+        """
+        bring_to_front(self)
+        if self.screens.currentWidget() is self.login:
+            self.login.receive_url(redirect_url)
+        else:
+            logger.info(
+                "Login URL ignored outside the login screen: %s", auth.redirect_shape(redirect_url)
+            )
 
     def show_login(self) -> None:
         """Show the login screen for the active campus; the status bar is hidden."""

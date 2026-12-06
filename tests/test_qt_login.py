@@ -19,7 +19,8 @@ from aulari.texts import text
 
 QT_AVAILABLE = True
 try:
-    from PySide6.QtGui import QPalette
+    from PySide6.QtCore import QEvent, QUrl
+    from PySide6.QtGui import QFileOpenEvent, QPalette
     from PySide6.QtWidgets import QApplication
 
     from aulari.qt import theme
@@ -28,6 +29,7 @@ try:
     from aulari.qt.login.tutorial_dialog import TutorialDialog, address_bar_html
     from aulari.qt.logo import logo_svg
     from aulari.qt.primary_button import PrimaryButton, primary_palette
+    from aulari.qt.url_receiver import LoginUrlReceiver, login_url_of
     from aulari.qt.worker import Worker
 except ImportError:
     QT_AVAILABLE = False
@@ -251,7 +253,7 @@ class LoginScreenTests(unittest.TestCase):
 
 @unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")
 class MacLoginTests(unittest.TestCase):
-    """On macOS only the manual way exists for now (D8, D14)."""
+    """On a Mac where Aulari does not open moodlemobile:// only the manual way exists."""
 
     def test_manual_way_and_copy_button(self) -> None:
         """No browser button; each copy starts a new attempt and copies its launch.php."""
@@ -270,6 +272,90 @@ class MacLoginTests(unittest.TestCase):
         self.assertEqual(app.attempts, 2)
         self.assertTrue(copied.endswith("launch.php?p=passport2"))
         self.assertEqual(screen.status.text(), text("login_copied"))
+
+
+@unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")
+class MacAutomaticLoginTests(unittest.TestCase):
+    """macOS bundle that opens moodlemobile:// (faked): the URL arrives by itself (PR #9)."""
+
+    def setUp(self) -> None:
+        """Build the login screen as the macOS bundle; nothing reaches the system."""
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        patches = [
+            mock.patch.object(login_screen.sys, "platform", "darwin"),
+            mock.patch.object(
+                login_screen.mac_url_handler, "automatic_login_available", return_value=True
+            ),
+            mock.patch.object(login_screen.webbrowser, "open"),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.app = FakeLoginApp(Path(self.folder.name))
+        self.app.set_site_url("https://moodle.example.test/2026-27")
+        self.screen = LoginScreen(self.app, Worker())
+        self.screen._show_step2(False)
+
+    def tearDown(self) -> None:
+        """Stop waiting and delete the screen."""
+        self.screen.stop_waiting()
+        self.screen.deleteLater()
+
+    def test_automatic_mode_shows_the_browser_button(self) -> None:
+        """As on Windows, the browser button shows and the manual part starts hidden."""
+        self.assertFalse(self.screen.browser_button.isHidden())
+        self.assertTrue(self.screen.manual_part.isHidden())
+
+    def test_url_after_open_browser_is_checked(self) -> None:
+        """Opening the browser waits; the URL from macOS is checked and the timer stopped."""
+        self.screen.browser_button.click()
+        self.assertEqual(self.screen.status.text(), text("login_waiting"))
+        self.assertTrue(self.screen._mac_timer.isActive())
+        self.screen.receive_url(REDIRECT)
+        self.assertFalse(self.screen._mac_timer.isActive())
+        self.assertTrue(process_events_until(lambda: self.app.redirects))
+        self.assertEqual(self.app.redirects, [(REDIRECT, "passport1")])
+
+    def test_url_without_attempt_is_ignored(self) -> None:
+        """A URL with no login attempt (stray link, app just started) is not checked."""
+        self.screen.receive_url(REDIRECT)
+        QApplication.processEvents()
+        self.assertEqual(self.app.redirects, [])
+        self.assertEqual(self.screen.status.text(), text("login_need_browser_first"))
+
+    def test_waiting_times_out(self) -> None:
+        """After the wait limit the screen says so."""
+        self.screen.browser_button.click()
+        self.screen._mac_timer.timeout.emit()
+        self.assertEqual(self.screen.status.text(), text("login_timeout"))
+
+
+@unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")
+class LoginUrlReceiverTests(unittest.TestCase):
+    """qt/url_receiver.py: only moodlemobile:// file open events are taken, unchanged."""
+
+    def test_raw_redirect_is_kept_unchanged(self) -> None:
+        """Qt passes an invalid QUrl as text; upper case and base64 signs survive."""
+        raw = "moodlemobile://token=QWJj+/x=="
+        self.assertEqual(login_url_of(QFileOpenEvent(raw)), raw)
+
+    def test_other_events_are_left_alone(self) -> None:
+        """A file, a web link or another event is not a login redirect."""
+        self.assertEqual(login_url_of(QFileOpenEvent("/Users/student/notes.pdf")), "")
+        self.assertEqual(login_url_of(QFileOpenEvent(QUrl("https://example.test"))), "")
+        self.assertEqual(login_url_of(QEvent(QEvent.Type.Show)), "")
+
+    def test_filter_emits_and_stops_the_event(self) -> None:
+        """The redirect is emitted once and the event is marked as handled."""
+        receiver = LoginUrlReceiver()
+        received = []
+        receiver.url_received.connect(received.append)
+        handled = receiver.eventFilter(receiver, QFileOpenEvent(REDIRECT))
+        other = receiver.eventFilter(receiver, QEvent(QEvent.Type.Show))
+        self.assertTrue(handled)
+        self.assertFalse(other)
+        self.assertEqual(received, [REDIRECT])
 
 
 @unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")

@@ -15,6 +15,7 @@ from aulari.paths import LOG_DIR_NAME, LOG_FILE_NAME, private_app_dir
 from aulari.qt import theme
 from aulari.qt.main_window import MainWindow
 from aulari.qt.notice import NoticeWindow
+from aulari.qt.url_receiver import LoginUrlReceiver
 from aulari.tasks import log_thread_exceptions
 from aulari.texts import current_language, detect_language, set_language, text
 
@@ -63,6 +64,10 @@ def run_qt() -> None:
         theme.apply_theme(qt_app, campus.settings.theme)
         windows = []
         translators = []
+        # macOS hands the login redirect to the app itself (pull request #9).
+        receiver = LoginUrlReceiver(qt_app)
+        receiver.url_received.connect(functools.partial(route_login_url, windows))
+        qt_app.installEventFilter(receiver)
         open_window(campus, windows, translators)
         windows[0].startup_checks()
         qt_app.exec()
@@ -84,6 +89,12 @@ def open_window(
     while windows:
         windows.pop().close()
     windows.append(window)
+
+
+def route_login_url(windows: list[MainWindow], redirect_url: str) -> None:
+    """macOS: give a moodlemobile:// redirect to the open window, if there is one."""
+    if windows:
+        windows[-1].receive_login_url(redirect_url)
 
 
 def run_notice(message: str, app_command: list[str], theme_setting: str) -> None:

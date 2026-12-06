@@ -891,6 +891,19 @@ class MainWindowTests(unittest.TestCase):
         )
         warning.assert_not_called()
 
+    def test_login_url_goes_only_to_the_login_screen(self) -> None:
+        """macOS: a redirect on the main area is ignored without logging the token."""
+        with (
+            mock.patch.object(self.window.login, "receive_url") as receive,
+            self.assertLogs("aulari.qt.main_window", level="INFO") as logs,
+        ):
+            self.window.receive_login_url("moodlemobile://token=c2lnbmF0dXJl")
+            receive.assert_not_called()
+            self.window.show_login()
+            self.window.receive_login_url("moodlemobile://token=c2lnbmF0dXJl")
+        receive.assert_called_once_with("moodlemobile://token=c2lnbmF0dXJl")
+        self.assertNotIn("c2lnbmF0dXJl", " ".join(logs.output))
+
     def test_submissions_count_in_the_sidebar(self) -> None:
         """The pending count follows 'Submissions'; zero shows nothing."""
         sidebar = self.window.sidebar
