@@ -31,11 +31,14 @@ class MissingLicenseError(Exception):
 def bundled_libraries(folder: Path) -> list[str]:
     """Return the names of the system libraries in folder, sorted.
 
-    Only the folder itself is read: Qt's own libraries live in PySide6/.
+    Only the folder itself is read, and only real files: Qt's own libraries
+    (libQt6*, ICU, shiboken6) live in PySide6/ and shiboken6/ and appear
+    here only as symbolic links; their licenses are in their package sections.
 
     Raises: OSError if the folder cannot be read.
     """
-    names = [entry.name for entry in folder.iterdir() if LIBRARY_NAME.match(entry.name)]
+    files = [entry for entry in folder.iterdir() if not entry.is_symlink()]
+    names = [entry.name for entry in files if LIBRARY_NAME.match(entry.name)]
     result = sorted(name for name in names if not name.startswith(COVERED_PREFIXES))
     return result
 

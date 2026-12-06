@@ -59,6 +59,20 @@ class BundledLibrariesTests(unittest.TestCase):
             (folder / "PySide6").mkdir()
             self.assertEqual(licenses.bundled_libraries(folder), ["libbz2.so.1.0", "libz.so.1"])
 
+    def test_links_to_qt_libraries_are_skipped(self) -> None:
+        """libQt6Core.so.6 is a link into PySide6/, covered by the Qt sections."""
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "PySide6").mkdir()
+            qt_library = folder / "PySide6" / "libQt6Core.so.6"
+            qt_library.write_text("", encoding="utf-8")
+            (folder / "libz.so.1").write_text("", encoding="utf-8")
+            try:
+                (folder / "libQt6Core.so.6").symlink_to(qt_library)
+            except OSError:
+                self.skipTest("This system does not let the tests create symbolic links")
+            self.assertEqual(licenses.bundled_libraries(folder), ["libz.so.1"])
+
 
 class GroupByPackageTests(unittest.TestCase):
     def test_a_library_without_package_stops_the_build(self) -> None:
