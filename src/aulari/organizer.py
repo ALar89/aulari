@@ -5,6 +5,7 @@ Rules come from docs/design.md section 5, RF6, RF7 and decisions D4/D6.
 """
 
 import hashlib
+import plistlib
 import re
 import unicodedata
 from datetime import UTC, datetime
@@ -343,15 +344,33 @@ def versioned_filename(name: str, local_moment: datetime, include_time: bool = F
     return result
 
 
-def url_shortcut_content(url: str) -> str:
-    """Return the exact text of a Windows .url file for an external link.
+def check_link_url(url: str) -> None:
+    """Accept only http and https URLs without line breaks for a link file.
 
     Raises: ValueError if the scheme is not http/https or the URL contains
-    a line break (which could inject extra keys into the file).
+    a line break (which could inject extra keys into a .url file).
     """
     if "\r" in url or "\n" in url:
         raise ValueError("URL contains a line break")
     if urlparse(url).scheme.lower() not in {"http", "https"}:
         raise ValueError("Only http and https links are allowed")
+
+
+def url_shortcut_content(url: str) -> str:
+    """Return the exact text of a Windows .url file for an external link.
+
+    Raises: ValueError for unsafe URLs (see check_link_url).
+    """
+    check_link_url(url)
     result = f"[InternetShortcut]\r\nURL={url}\r\n"
+    return result
+
+
+def webloc_content(url: str) -> str:
+    """Return the exact text of a macOS .webloc file (an XML property list).
+
+    Raises: ValueError for unsafe URLs (see check_link_url).
+    """
+    check_link_url(url)
+    result = plistlib.dumps({"URL": url}).decode("utf-8")
     return result

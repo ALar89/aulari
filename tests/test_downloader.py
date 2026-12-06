@@ -2,11 +2,14 @@
 
 import hashlib
 import os
+import plistlib
+import subprocess
 import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
+from unittest import mock
 
 from aulari import downloader
 from aulari.downloader import DownloadError
@@ -78,8 +81,12 @@ class PathTests(FolderTestCase):
             downloader.item_relative_dir("2026-27/SO", "01 - Tema 1", item)
 
     def test_link_filename(self) -> None:
-        """Links get a .url suffix."""
-        self.assertEqual(downloader.item_filename(make_item("Docs", kind=KIND_URL)), "Docs.url")
+        """Links get a .url suffix, and a .webloc one on macOS."""
+        item = make_item("Docs", kind=KIND_URL)
+        with mock.patch.object(sys, "platform", "win32"):
+            self.assertEqual(downloader.item_filename(item), "Docs.url")
+        with mock.patch.object(sys, "platform", "darwin"):
+            self.assertEqual(downloader.item_filename(item), "Docs.webloc")
 
     def test_target_is_inside_and_short(self) -> None:
         """Long names are shortened so that the full path fits the limit."""
@@ -198,12 +205,60 @@ class UrlShortcutTests(FolderTestCase):
         )
 
     def test_unsafe_url_is_not_written(self) -> None:
-        """javascript: and file: links raise and create no file."""
-        target = self.destination / "bad.url"
-        for url in ["javascript:alert(1)", "file:///C:/Windows/system32/calc.exe"]:
-            with self.assertRaises(ValueError, msg=url):
-                downloader.write_url_shortcut(make_item(kind=KIND_URL, url=url), target)
-        self.assertFalse(target.exists())
+        """javascript: and file: links raise and create no file, in both formats."""
+        for name in ["bad.url", "bad.webloc"]:
+            target = self.destination / name
+            for url in ["javascript:alert(1)", "file:///C:/Windows/system32/calc.exe"]:
+                with self.assertRaises(ValueError, msg=url):
+                    downloader.write_url_shortcut(make_item(kind=KIND_URL, url=url), target)
+            self.assertFalse(target.exists())
+
+    def test_webloc_content(self) -> None:
+        """A .webloc target gets a property list with the encoded URL; the hash matches."""
+        target = self.destination / "Docs.webloc"
+        item = make_item(kind=KIND_URL, url="https://x.org/càlcul?a=1&b=2")
+        sha256 = downloader.write_url_shortcut(item, target)
+        with target.open("rb") as webloc_file:
+            self.assertEqual(
+                plistlib.load(webloc_file), {"URL": "https://x.org/c%C3%A0lcul?a=1&b=2"}
+            )
+        self.assertEqual(sha256, hashlib.sha256(target.read_bytes()).hexdigest())
+
+
+class QuarantineTests(FolderTestCase):
+    """Tests for the macOS quarantine attribute."""
+
+    def test_value_format(self) -> None:
+        """flags;hex time;agent; as browsers write it, without a UUID."""
+        self.assertEqual(downloader.quarantine_value(NOV_6), f"0081;{NOV_6:08x};Aulari;".encode())
+
+    def test_only_macos_gets_quarantine(self) -> None:
+        """mark_downloaded_from_internet() quarantines on macOS and not on Linux."""
+        path = self.destination / "a.pdf"
+        path.write_bytes(b"x")
+        for platform, calls in [("darwin", 1), ("linux", 0)]:
+            with (
+                mock.patch.object(sys, "platform", platform),
+                mock.patch.object(downloader, "set_quarantine") as set_quarantine,
+            ):
+                downloader.mark_downloaded_from_internet(path)
+            self.assertEqual(set_quarantine.call_count, calls, platform)
+
+    @unittest.skipUnless(sys.platform == "darwin", "the quarantine attribute is macOS only")
+    def test_attribute_is_written(self) -> None:
+        """The file gets com.apple.quarantine and keeps its content."""
+        path = self.destination / "a.pdf"
+        path.write_bytes(b"x")
+        downloader.set_quarantine(path)
+        completed = subprocess.run(
+            ["xattr", "-p", "com.apple.quarantine", str(path)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertTrue(completed.stdout.startswith("0081;"))
+        self.assertTrue(completed.stdout.strip().endswith(";Aulari;"))
+        self.assertEqual(path.read_bytes(), b"x")
 
 
 @unittest.skipUnless(sys.platform == "win32", "Mark-of-the-Web is Windows only")

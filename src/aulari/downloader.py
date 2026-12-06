@@ -5,8 +5,10 @@
 - Atomic download: write to <destination>/.aulari-tmp/, check the size,
   then move to the final name without ever overwriting an existing file.
 - Mark-of-the-Web: downloads get a Zone.Identifier stream (Windows, NTFS)
-  so that Office opens them in Protected View.
-- Links are written as .url shortcuts with the exact safe format.
+  so that Office opens them in Protected View; on macOS, the quarantine
+  attribute, as browsers do, so that the system warns before opening them.
+- Links are written as .url shortcuts (.webloc on macOS) with the exact
+  safe format. Links written before as .url keep that format.
 - Existing files are only checked by name and size, never read, so cloud
   placeholders (Proton Drive, OneDrive) are not downloaded by accident.
 The app never opens or runs what it downloads.
@@ -15,8 +17,10 @@ The app never opens or runs what it downloads.
 import ctypes
 import hashlib
 import logging
+import os
 import secrets
 import sys
+import time
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
@@ -29,9 +33,17 @@ TEMP_SUFFIX = ".part"
 MAX_PATH_LENGTH = 240
 MIN_FILENAME_LENGTH = 20
 URL_SUFFIX = ".url"
+WEBLOC_SUFFIX = ".webloc"
+# Every link format Aulari writes; a link is unchanged if it matches any of them.
+LINK_SUFFIXES = (URL_SUFFIX, WEBLOC_SUFFIX)
 FILE_ATTRIBUTE_HIDDEN = 0x2
 INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF
 ZONE_IDENTIFIER = "[ZoneTransfer]\r\nZoneId=3\r\n"  # 3 = Internet zone
+# macOS quarantine: 'flags;hex time;agent;' (no UUID: Aulari writes no entry
+# in the system's QuarantineEvents database). 0081: quarantined, downloaded.
+QUARANTINE_ATTRIBUTE = b"com.apple.quarantine"
+QUARANTINE_FLAGS = "0081"
+QUARANTINE_AGENT = "Aulari"
 # Characters kept as they are when percent-encoding a URL for a .url file.
 URL_SAFE_CHARS = ":/?#[]@!$&'()*+,;=%~"
 
@@ -58,11 +70,17 @@ def item_relative_dir(course_folder: str, section_folder: str, item: SyncItem) -
     return result
 
 
+def link_suffix() -> str:
+    """Return the suffix of new link files: '.webloc' on macOS, '.url' elsewhere."""
+    result = WEBLOC_SUFFIX if sys.platform == "darwin" else URL_SUFFIX
+    return result
+
+
 def item_filename(item: SyncItem) -> str:
-    """Return the file name of an item before sanitizing ('.url' added for links)."""
+    """Return the file name of an item before sanitizing (link suffix added for links)."""
     result = item.key.filename
     if item.kind == KIND_URL:
-        result = result + URL_SUFFIX
+        result = result + link_suffix()
     return result
 
 
@@ -130,10 +148,12 @@ def adoptable(path: Path, expected_size: int) -> bool:
 
 
 def mark_downloaded_from_internet(path: Path) -> None:
-    """Add the Mark-of-the-Web (Zone.Identifier stream) on Windows.
+    """Mark a download as coming from the internet (no-op on Linux).
 
-    Some file systems (FAT, exFAT, some cloud folders) have no alternate
-    data streams: then a warning is logged and the download is still valid.
+    Windows: the Mark-of-the-Web (Zone.Identifier stream). macOS: the
+    quarantine attribute. Some file systems (FAT, exFAT, some cloud
+    folders) cannot keep the mark: then a warning is logged and the
+    download is still valid.
     """
     if sys.platform == "win32":
         stream = Path(f"{path}:Zone.Identifier")
@@ -142,6 +162,37 @@ def mark_downloaded_from_internet(path: Path) -> None:
                 zone_file.write(ZONE_IDENTIFIER)
         except OSError as error:
             logger.warning("Could not add Mark-of-the-Web to %s: %s", path.name, error)
+    elif sys.platform == "darwin":
+        set_quarantine(path)
+
+
+def quarantine_value(moment: float) -> bytes:
+    """Return the quarantine attribute value for a download made at moment."""
+    result = f"{QUARANTINE_FLAGS};{int(moment):08x};{QUARANTINE_AGENT};".encode("ascii")
+    return result
+
+
+def set_quarantine(path: Path) -> None:
+    """Give a file the macOS quarantine attribute, as browsers do (macOS only).
+
+    Python's os.setxattr exists only on Linux, so the system's setxattr is
+    called through ctypes. A failure is only logged.
+    """
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.setxattr.argtypes = [
+        ctypes.c_char_p,
+        ctypes.c_char_p,
+        ctypes.c_char_p,
+        ctypes.c_size_t,
+        ctypes.c_uint32,
+        ctypes.c_int,
+    ]
+    libc.setxattr.restype = ctypes.c_int
+    value = quarantine_value(time.time())
+    status = libc.setxattr(os.fsencode(path), QUARANTINE_ATTRIBUTE, value, len(value), 0, 0)
+    if status != 0:
+        error = ctypes.get_errno()
+        logger.warning("Could not quarantine %s: %s", path.name, os.strerror(error))
 
 
 def _temp_path(destination: Path) -> Path:
@@ -228,15 +279,17 @@ def download_atomic(
 
 
 def write_url_shortcut(item: SyncItem, target: Path) -> str:
-    """Write a .url shortcut for a link item; return the SHA-256 of its text.
+    """Write a link file for a link item; return the SHA-256 of its text.
 
-    Non-ASCII characters in the URL are percent-encoded so the file is plain
-    ASCII. The file is created exclusively (never overwritten).
+    The format follows the suffix of target: .webloc or .url (so a link
+    restored to its old .url name stays a .url). Non-ASCII characters in
+    the URL are percent-encoded so the file is plain ASCII. The file is
+    created exclusively (never overwritten).
 
-    Raises: ValueError for unsafe URLs (see organizer.url_shortcut_content);
+    Raises: ValueError for unsafe URLs (see organizer.check_link_url);
     FileExistsError if target exists; OSError on write errors.
     """
-    content = url_shortcut_text(item)
+    content = url_shortcut_text(item, target.suffix.lower())
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("x", encoding="ascii", newline="") as url_file:
         url_file.write(content)
@@ -245,13 +298,18 @@ def write_url_shortcut(item: SyncItem, target: Path) -> str:
     return result
 
 
-def url_shortcut_text(item: SyncItem) -> str:
-    """Return the exact .url text for a link item (non-ASCII percent-encoded).
+def url_shortcut_text(item: SyncItem, suffix: str = URL_SUFFIX) -> str:
+    """Return the exact link text for a link item (non-ASCII percent-encoded).
 
-    Raises: ValueError for unsafe URLs (see organizer.url_shortcut_content).
+    suffix chooses the format: '.webloc' or, for anything else, '.url'.
+
+    Raises: ValueError for unsafe URLs (see organizer.check_link_url).
     """
     safe_url = quote(item.url, safe=URL_SAFE_CHARS)
-    result = organizer.url_shortcut_content(safe_url)
+    if suffix == WEBLOC_SUFFIX:
+        result = organizer.webloc_content(safe_url)
+    else:
+        result = organizer.url_shortcut_content(safe_url)
     return result
 
 

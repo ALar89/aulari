@@ -6,8 +6,8 @@ and mod_assign_get_assignments; output is a list of SyncItem.
 What is kept:
 - 'resource' and 'folder' files (folders keep their inner filepath);
 - files embedded in 'page' modules, without the page's own index.html;
-- 'url' modules (saved later as .url shortcuts);
-- a .url shortcut to each activity whose content only lives in Moodle, such
+- 'url' modules (saved later as link files: .url, or .webloc on macOS);
+- a link file to each activity whose content only lives in Moodle, such
   as 'vpl' (Virtual Programming Lab, 76 activities on Caronte; decision D10):
   the statement and files are on the activity page itself;
 - assignment intro attachments ('introattachments').
