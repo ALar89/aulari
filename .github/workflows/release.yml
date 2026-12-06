@@ -172,6 +172,12 @@ jobs:
           status=0
           HOME="$RUNNER_TEMP/home" xvfb-run -a timeout 20 dist/Aulari/Aulari || status=$?
           test "$status" = 124
+      # The Ubuntu libraries PyInstaller bundled, each with the copyright file
+      # of its package; GNU Readline (GPL-3.0) must not be among them.
+      - name: Add the licenses of the bundled system libraries
+        run: |
+          test -z "$(ls dist/Aulari/_internal/libreadline* 2>/dev/null)"
+          python packaging/add_system_licenses.py dist/Aulari/_internal/THIRD_PARTY_LICENSES
       - name: Package and hash
         run: |
           test "$(uname -m)" = x86_64

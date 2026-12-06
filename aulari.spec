@@ -45,7 +45,9 @@ a = Analysis(
     # Aulari uses QtCore, QtGui, QtWidgets and QtSvg; QtNetwork comes in only as a
     # dependency PyInstaller guesses, with its TLS plugins and OpenSSL copy.
     # tkinter (with Tcl/Tk): the Tkinter interface was removed in Phase 6.7.
-    excludes=["unittest", "pydoc", "tkinter", "PySide6.QtNetwork"],
+    # readline: only for an interactive console; on Linux it brought GNU
+    # Readline (GPL-3.0) into the build.
+    excludes=["unittest", "pydoc", "tkinter", "readline", "PySide6.QtNetwork"],
     noarchive=False,
 )
 # Qt files Aulari never uses: the software OpenGL fallback (the widgets do
