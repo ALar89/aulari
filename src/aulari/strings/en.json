@@ -277,6 +277,7 @@
   "grades_footnote": "Only the selected courses are shown. The final grade is published by the teacher on the campus.",
   "grades_detail": "Show detail",
   "grades_pick_one": "Pick a course in the list.",
+  "grades_open_campus": "Open on the campus",
   "settings_subtitle": "Saved on this computer",
   "settings_campus": "Campuses and years",
   "site_connected": "Connected",

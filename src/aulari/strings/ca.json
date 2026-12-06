@@ -277,6 +277,7 @@
   "grades_footnote": "Només es mostren les assignatures seleccionades. La nota final la publica el professor al campus.",
   "grades_detail": "Mostra el detall",
   "grades_pick_one": "Tria una assignatura de la llista.",
+  "grades_open_campus": "Obre al campus",
   "settings_subtitle": "Es desen en aquest equip",
   "settings_campus": "Campus i cursos",
   "site_connected": "Connectat",

@@ -12,7 +12,7 @@ from unittest import mock
 import keyring
 from keyring.backend import KeyringBackend
 
-from aulari import auth
+from aulari import auth, extras
 from aulari.app import AppError, CampusApp
 from aulari.moodle_client import MoodleError
 from aulari.sync import NotOwnerError, take_over_ownership
@@ -695,6 +695,10 @@ class ExtrasTests(AppTestCase):
         self.assertEqual(grades[1072].course_name, "Sistemes Operatius [MO86824]")
         self.assertEqual(grades[472].grade, "-")
         items = self.app.grade_items(1072)
+        self.assertEqual(
+            extras.grade_report_url(SITE + "/", 1072),
+            SITE + "/grade/report/user/index.php?id=1072",
+        )
         self.assertEqual(
             (items[0].name, items[0].grade, items[0].percentage), ("P1", "8,50", "85,00 %")
         )

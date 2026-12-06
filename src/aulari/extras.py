@@ -138,6 +138,12 @@ def discussion_url(site_url: str, discussion_id: int) -> str:
     return result
 
 
+def grade_report_url(site_url: str, course_id: int) -> str:
+    """Return the address of the user's grade report of a course on the campus."""
+    result = f"{site_url.rstrip('/')}/grade/report/user/index.php?id={course_id}"
+    return result
+
+
 def _announcement_row_time(row: AnnouncementRow) -> int:
     """Sort key: newest first when used with reverse=True."""
     result = row.time

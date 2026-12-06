@@ -26,7 +26,7 @@ from aulari.app import (
     SyncResult,
 )
 from aulari.config import Settings
-from aulari.extras import AnnouncementRow, SubmissionRow
+from aulari.extras import AnnouncementRow, CourseGrade, GradeItem, SubmissionRow
 from aulari.moodle_client import InvalidTokenError
 from aulari.sync import ChangedFile, SyncSummary
 from aulari.tasks import UnexpectedError
@@ -37,7 +37,7 @@ try:
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QPalette
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication, QLabel, QMessageBox
+    from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox
 
     from aulari.qt import dialogs, main_window, run, theme
     from aulari.qt.badge import GoldBadge
@@ -45,7 +45,7 @@ try:
     from aulari.qt.main_window import MIN_WIDTH, SECTION_KEYS, MainWindow
     from aulari.qt.notice import NoticeWindow
     from aulari.qt.organize_dialog import OrganizeCoursesDialog
-    from aulari.qt.pages import calendar_page, news_page, submissions_page
+    from aulari.qt.pages import calendar_page, grades_page, news_page, submissions_page
     from aulari.qt.primary_button import ChoiceButton, DangerButton, PrimaryButton
     from aulari.qt.session import Session, is_expired
     from aulari.qt.sidebar import SectionList, section_style
@@ -479,6 +479,14 @@ class FakeApp:
         """Remember the other campuses shown in the calendar."""
         self.settings.calendar_sites = sorted(site_urls)
 
+    def course_grades(self, _courses: list) -> list:
+        """Return the overall grade of the two courses."""
+        return [CourseGrade(1, "Algebra", "7,50"), CourseGrade(2, "Physics", "-")]
+
+    def grade_items(self, course_id: int) -> list:
+        """Return one graded item."""
+        return [GradeItem(f"P1 of {course_id}", "8,00", "0-10", "80 %")]
+
     def export_calendar_now(self) -> Path:
         """Count the exports and return a path."""
         self.exports = self.exports + 1
@@ -720,6 +728,29 @@ class MainWindowTests(unittest.TestCase):
         self.assertTrue(process_events_until(lambda: self.app.single_marks == {"old.pdf": False}))
         self.assertTrue(process_events_until(lambda: not self.window.sidebar.news_badge.isHidden()))
         self.assertTrue(page.tree.topLevelItem(1).child(0).font(0).bold())
+
+    def test_grades_detail_button_in_each_row(self) -> None:
+        """Each selected course has its button; it opens the report with a campus link."""
+        self.show_section("nav_grades")
+        page = self.window.grades_page
+        self.assertTrue(process_events_until(lambda: page.table.rowCount() == 1))
+        button = page.table.cellWidget(0, grades_page.BUTTON_COLUMN)
+        self.assertEqual(button.text(), text("grades_detail"))
+        shown = []
+
+        def record(dialog: QDialog) -> None:
+            """Keep the dialog instead of showing it."""
+            shown.append(dialog)
+
+        with mock.patch.object(grades_page.GradeItemsDialog, "exec", record):
+            button.click()
+            self.assertTrue(process_events_until(lambda: shown))
+        dialog = shown[0]
+        self.assertEqual(dialog.table.item(0, 0).text(), "P1 of 1")
+        self.assertTrue(dialog.campus_url.endswith("/grade/report/user/index.php?id=1"))
+        with mock.patch.object(grades_page.QDesktopServices, "openUrl") as opened:
+            dialog.campus_button.click()
+        self.assertEqual(opened.call_args[0][0].toString(), dialog.campus_url)
 
     def test_announcements_page(self) -> None:
         """Unread ones are counted in the sidebar; opening one marks it as read."""

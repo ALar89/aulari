@@ -1,15 +1,21 @@
 """Grades page: the current grade of each selected course and its detail (RF18, 15.5).
 
 The list is fetched the first time the page is shown and after every sync.
-A double click (or 'Show detail') opens the grade report of the course. The
-progress bar of graded items is left out for now (decided on 2026-12-03).
+Each row has a 'Show detail' button (a double click does the same) that
+opens the grade report of the course: every graded item, which often says
+more than the overall grade. From there 'Open on the campus' shows the
+report in the browser. The progress bar of graded items is left out
+(decided on 2026-12-03).
 """
 
 import functools
 
-from PySide6.QtGui import QShowEvent
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices, QShowEvent
 from PySide6.QtWidgets import (
     QDialog,
+    QHBoxLayout,
+    QHeaderView,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -17,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aulari.extras import CourseGrade
+from aulari.extras import CourseGrade, grade_report_url
 from aulari.qt.pages.base import Page, fit_columns, note_label, read_only_table
 from aulari.qt.session import Session
 from aulari.texts import text
@@ -26,6 +32,7 @@ from aulari.ui.summary import item_rows
 DETAIL_WIDTH = 640
 DETAIL_HEIGHT = 420
 ITEM_COLUMN_KEYS = ["column_item", "column_grade", "column_range", "column_percentage"]
+BUTTON_COLUMN = 2  # the 'Show detail' button of each course
 
 
 def fill_table(table: QTableWidget, rows: list[tuple[str, ...]]) -> None:
@@ -40,33 +47,44 @@ def fill_table(table: QTableWidget, rows: list[tuple[str, ...]]) -> None:
 class GradeItemsDialog(QDialog):
     """The grade report of one course."""
 
-    def __init__(self, course_name: str, items: list, parent: QWidget | None = None) -> None:
-        """Create the table of graded items and a close button."""
+    def __init__(
+        self, course_name: str, items: list, campus_url: str, parent: QWidget | None = None
+    ) -> None:
+        """Create the table of graded items, 'Open on the campus' and a close button."""
         super().__init__(parent)
         self.setWindowTitle(text("grade_items_title", course=course_name))
         self.resize(DETAIL_WIDTH, DETAIL_HEIGHT)
-        table = read_only_table([text(key) for key in ITEM_COLUMN_KEYS])
-        fill_table(table, item_rows(items))
+        self.campus_url = campus_url
+        self.table = read_only_table([text(key) for key in ITEM_COLUMN_KEYS])
+        fill_table(self.table, item_rows(items))
+        self.campus_button = QPushButton(text("grades_open_campus"))
+        self.campus_button.clicked.connect(self._open_campus)
         close = QPushButton(text("close_button"))
+        close.setDefault(True)
         close.clicked.connect(self.accept)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.campus_button)
+        buttons.addStretch(1)
+        buttons.addWidget(close)
         layout = QVBoxLayout(self)
-        layout.addWidget(table)
-        layout.addWidget(close)
+        layout.addWidget(self.table)
+        layout.addLayout(buttons)
+
+    def _open_campus(self) -> None:
+        """Show the grade report of the course in the browser."""
+        QDesktopServices.openUrl(QUrl(self.campus_url))
 
 
 class GradesPage(Page):
     """Table of courses with their current grade."""
 
     def __init__(self, session: Session, parent: QWidget | None = None) -> None:
-        """Create the table, the detail button and the note."""
+        """Create the table (with a detail button in each row) and the note."""
         super().__init__(text("nav_grades"), parent)
         self._session = session
         self._grades: list[CourseGrade] = []
         self._loaded = False
-        self.detail_button = QPushButton(text("grades_detail"))
-        self.detail_button.clicked.connect(self._open_selected)
-        self.actions.addWidget(self.detail_button)
-        self.table = read_only_table([text("column_course"), text("column_grade")])
+        self.table = read_only_table([text("column_course"), text("column_grade"), ""])
         self.table.cellDoubleClicked.connect(self._open_row)
         self.note = note_label(text("loading"))
         self.body.addWidget(self.note)
@@ -100,24 +118,24 @@ class GradesPage(Page):
         chosen = set(self._session.app.settings.selected_courses)
         self._grades = [grade for grade in grades if grade.course_id in chosen]
         fill_table(self.table, [(grade.course_name, grade.grade) for grade in self._grades])
+        for row in range(len(self._grades)):
+            button = QPushButton(text("grades_detail"))
+            button.clicked.connect(functools.partial(self._open_row, row, BUTTON_COLUMN))
+            self.table.setCellWidget(row, BUTTON_COLUMN, button)
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(BUTTON_COLUMN, QHeaderView.ResizeMode.ResizeToContents)
         self.note.setText(text("no_rows"))
         self.note.setVisible(not self._grades)
-
-    def _open_selected(self) -> None:
-        """Open the detail of the selected course."""
-        rows = self.table.selectionModel().selectedRows()
-        if rows:
-            self._open_row(rows[0].row(), 0)
-        else:
-            self.status_message.emit(text("grades_pick_one"))
 
     def _open_row(self, row: int, _column: int) -> None:
         """Fetch the grade report of the course in that row."""
         grade = self._grades[row]
         task = functools.partial(self._session.app.grade_items, grade.course_id)
-        done = functools.partial(self._items_loaded, grade.course_name)
+        done = functools.partial(self._items_loaded, grade)
         self._session.run(task, done)
 
-    def _items_loaded(self, course_name: str, items: object) -> None:
+    def _items_loaded(self, grade: CourseGrade, items: object) -> None:
         """Main thread: show the grade report in a dialog."""
-        GradeItemsDialog(course_name, list(items), self).exec()
+        campus_url = grade_report_url(self._session.app.settings.site_url, grade.course_id)
+        GradeItemsDialog(grade.course_name, list(items), campus_url, self).exec()
