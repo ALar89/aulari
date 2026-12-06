@@ -80,14 +80,23 @@ jobs:
           "${{ env.SETUP }}" "${{ env.SETUP }}.sha256"
           "${{ env.ZIP }}" "${{ env.ZIP }}.sha256" --generate-notes
 
-  # macOS app (Apple Silicon) in a .dmg, added to the release the Windows job
-  # created. It runs after it, so a macOS failure never blocks the Windows release.
+  # macOS app in a .dmg, one for Apple Silicon and one for Intel (D14, decided
+  # 2026-12-06), added to the release the Windows job created. It runs after
+  # it, so a macOS failure never blocks the Windows release.
   # Off since 0.9.0: the Qt interface is not yet tested on a Mac (D14); it comes
   # back in 0.10. The tests still run on macOS in ci.yml.
   build-macos:
     if: false
     needs: build
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -106,8 +115,8 @@ jobs:
         run: pyinstaller --clean --noconfirm aulari.spec
       - name: Package and hash
         run: |
-          test "$(uname -m)" = arm64
-          dmg="Aulari-${{ github.ref_name }}-macos-arm64.dmg"
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          dmg="Aulari-${{ github.ref_name }}-macos-${{ matrix.arch }}.dmg"
           packaging/make_dmg.sh "$dmg"
           shasum -a 256 "$dmg" > "$dmg.sha256"
           echo "DMG=$dmg" >> "$GITHUB_ENV"

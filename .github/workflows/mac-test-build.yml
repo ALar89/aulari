@@ -3,8 +3,7 @@
 # release (D14). It runs on every push to a macos-* branch, and by hand
 # (Actions > Mac test build > Run workflow) once this file is on main.
 # The .dmg is kept as a download of the run for 7 days; nothing is published.
-# Two copies: Apple Silicon (the one released) and Intel, only for testing on
-# an Intel Mac until the user decides whether Intel is released too (D14).
+# Two copies, Apple Silicon and Intel, the same two that are released (D14).
 name: Mac test build
 
 on:
