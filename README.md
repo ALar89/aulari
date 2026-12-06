@@ -8,6 +8,8 @@
 
 Aulari is a desktop app for students. It downloads the files of your courses from a Moodle site, puts them in tidy folders, keeps them up to date and exports your deadlines to a calendar file. It was built for the UAB Virtual Campus ("e-aules"), but it works with any Moodle site that has the mobile app service enabled.
 
+<p align="center"><img src="docs/screenshots/en/courses.png" alt="The Courses page of Aulari, with the courses of an invented campus"></p>
+
 > Aulari is an independent project. It is not affiliated with, endorsed by or supported by Moodle Pty Ltd or by any university. Moodle™ is a registered trademark of Moodle Pty Ltd.
 
 ## Features
@@ -118,12 +120,31 @@ python -m aulari
 
 ## How to use it
 
+The screenshots show an invented campus (`campus.example.edu`); the part each one explains is framed in gold.
+
 1. **Log in**: write the address of your campus (or pick a suggestion; *Where do I find the address?* explains it) and press **Continue**. Then press **Log in with the browser**, log in to your campus as usual and accept when the browser asks to open the app. The window continues by itself. On campuses without browser login (such as Caronte), type your username and password instead.
-2. The first time, Aulari proposes which courses are **other spaces**; change it if needed.
-3. **Choose your courses** with the checkboxes and a **destination folder**.
-4. Press **Sync**. The summary shows what is new; the calendar is exported to `<destination>/<academic year>/calendari.ics`.
+
+   <p><img src="docs/screenshots/en/login.png" alt="Step 1 of the login: the address of the campus" width="49%"> <img src="docs/screenshots/en/login-browser.png" alt="Step 2 of the login: Log in with the browser" width="49%"></p>
+
+2. The first time, Aulari proposes which courses are **other spaces** (coordination, tutoring...); change it if needed. You can change it later in *Settings*.
+
+   <img src="docs/screenshots/en/organize.png" alt="Aulari proposes which courses are other spaces">
+
+3. **Choose your courses** with the checkboxes and a **destination folder**, and press **Sync**.
+
+4. The **summary** shows what is new; **Show news** opens the News page, where the files you have not seen yet are in bold. The calendar is exported to `<destination>/<academic year>/calendari.ics`.
+
+   <p><img src="docs/screenshots/en/summary.png" alt="Summary of a sync with the new files" width="49%"> <img src="docs/screenshots/en/news.png" alt="The News page" width="49%"></p>
 
 The interface is available in Catalan, Spanish and English, with a light or dark theme (*Settings → Appearance and language*; by default they follow your system).
+
+### More of the window
+
+<table>
+<tr><td width="50%"><img src="docs/screenshots/en/submissions.png" alt="The Submissions page"><br><b>Submissions</b>: pending first, with the days left in gold.</td><td width="50%"><img src="docs/screenshots/en/grades.png" alt="The grade report of a course"><br><b>Grades</b>: <i>Show detail</i> lists every graded item.</td></tr>
+<tr><td width="50%"><img src="docs/screenshots/en/announcements.png" alt="The Announcements page"><br><b>Announcements</b>: unread ones in bold; read marks stay in Aulari.</td><td width="50%"><img src="docs/screenshots/en/calendar.png" alt="The Calendar page with a chosen day"><br><b>Calendar</b>: click a day to see its events in full.</td></tr>
+<tr><td width="50%"><img src="docs/screenshots/en/settings.png" alt="The Settings page"><br><b>Settings</b>: folders and names that fit the ones you already have.</td><td width="50%"><img src="docs/screenshots/en/dark.png" alt="The Courses page in the dark theme"><br><b>Dark theme</b>, or the one of your system.</td></tr>
+</table>
 
 ## Where your data is stored
 
@@ -183,6 +204,8 @@ On macOS the same commands work in Terminal (`source .venv/bin/activate` instead
 pyinstaller --clean --noconfirm aulari.spec
 packaging/make_dmg.sh Aulari-test.dmg
 ```
+
+The screenshots of this README come from the real window with an invented campus: `python packaging/make_screenshots.py` takes them again (Windows, light theme, in English and Spanish).
 
 Design decisions, verified findings and risks are documented in [`docs/design.md`](docs/design.md) (in Spanish).
 

@@ -8,6 +8,8 @@
 
 Aulari es una aplicación de escritorio para estudiantes. Descarga los archivos de tus asignaturas de un sitio Moodle, los coloca en carpetas ordenadas, los mantiene al día y exporta tus entregas a un archivo de calendario. Está pensada para el Campus Virtual de la UAB («e-aules»), pero funciona con cualquier Moodle que tenga activado el servicio de la app móvil.
 
+<p align="center"><img src="docs/screenshots/es/courses.png" alt="La página Asignaturas de Aulari, con las asignaturas de un campus inventado"></p>
+
 > Aulari es un proyecto independiente. No está afiliado ni respaldado por Moodle Pty Ltd ni por ninguna universidad. Moodle™ es una marca registrada de Moodle Pty Ltd.
 
 ## Funciones
@@ -118,12 +120,31 @@ python -m aulari
 
 ## Cómo se usa
 
+Las capturas muestran un campus inventado (`campus.example.edu`); lo que explica cada una está enmarcado en dorado.
+
 1. **Inicia sesión**: escribe la dirección de tu campus (o elige una sugerencia; *¿Dónde encuentro la dirección?* lo explica) y pulsa **Continuar**. Después pulsa **Iniciar sesión en el navegador**, entra en tu campus como siempre y acepta cuando el navegador pregunte si quieres abrir la aplicación. La ventana continúa sola. En los campus sin inicio de sesión en el navegador (como Caronte), escribe tu usuario y contraseña.
-2. La primera vez, Aulari propone qué cursos son **otros espacios**; cámbialo si hace falta.
-3. **Elige tus asignaturas** con las casillas y una **carpeta de destino**.
-4. Pulsa **Sincronizar**. El resumen muestra lo nuevo; el calendario se exporta a `<destino>/<curso académico>/calendari.ics`.
+
+   <p><img src="docs/screenshots/es/login.png" alt="Paso 1 del inicio de sesión: la dirección del campus" width="49%"> <img src="docs/screenshots/es/login-browser.png" alt="Paso 2 del inicio de sesión: Iniciar sesión en el navegador" width="49%"></p>
+
+2. La primera vez, Aulari propone qué cursos son **otros espacios** (coordinación, tutorías...); cámbialo si hace falta. Lo puedes cambiar después en *Ajustes*.
+
+   <img src="docs/screenshots/es/organize.png" alt="Aulari propone qué cursos son otros espacios">
+
+3. **Elige tus asignaturas** con las casillas y una **carpeta de destino**, y pulsa **Sincronizar**.
+
+4. El **resumen** muestra lo nuevo; **Ver novedades** abre la página Novedades, donde los archivos que aún no has visto están en negrita. El calendario se exporta a `<destino>/<curso académico>/calendari.ics`.
+
+   <p><img src="docs/screenshots/es/summary.png" alt="Resumen de una sincronización con los archivos nuevos" width="49%"> <img src="docs/screenshots/es/news.png" alt="La página Novedades" width="49%"></p>
 
 La interfaz está en catalán, castellano e inglés, con tema claro u oscuro (*Ajustes → Apariencia e idioma*; por defecto siguen tu sistema).
+
+### Más de la ventana
+
+<table>
+<tr><td width="50%"><img src="docs/screenshots/es/submissions.png" alt="La página Entregas"><br><b>Entregas</b>: primero las pendientes, con los días que faltan en dorado.</td><td width="50%"><img src="docs/screenshots/es/grades.png" alt="El detalle de notas de una asignatura"><br><b>Notas</b>: <i>Ver detalle</i> muestra cada elemento calificado.</td></tr>
+<tr><td width="50%"><img src="docs/screenshots/es/announcements.png" alt="La página Avisos"><br><b>Avisos</b>: los no leídos en negrita; las marcas de leído se quedan en Aulari.</td><td width="50%"><img src="docs/screenshots/es/calendar.png" alt="La página Calendario con un día elegido"><br><b>Calendario</b>: pulsa un día para ver sus actividades completas.</td></tr>
+<tr><td width="50%"><img src="docs/screenshots/es/settings.png" alt="La página Ajustes"><br><b>Ajustes</b>: carpetas y nombres que encajan con los que ya tienes.</td><td width="50%"><img src="docs/screenshots/es/dark.png" alt="La página Asignaturas con el tema oscuro"><br><b>Tema oscuro</b>, o el de tu sistema.</td></tr>
+</table>
 
 ## Dónde se guardan tus datos
 
@@ -183,6 +204,8 @@ En macOS los mismos comandos funcionan en Terminal (`source .venv/bin/activate` 
 pyinstaller --clean --noconfirm aulari.spec
 packaging/make_dmg.sh Aulari-prueba.dmg
 ```
+
+Las capturas de este README salen de la ventana real con un campus inventado: `python packaging/make_screenshots.py` las vuelve a hacer (Windows, tema claro, en inglés y castellano).
 
 Las decisiones de diseño, lo verificado y los riesgos están en [`docs/design.md`](docs/design.md).
 
