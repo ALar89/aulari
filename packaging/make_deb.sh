@@ -1,8 +1,10 @@
 #!/bin/sh
 # Package dist/Aulari into a Debian package (Ubuntu, Debian and derivatives)
 # for the Linux release: the program in /opt/aulari, an 'aulari' command,
-# a menu entry and the icon. Depends lists the system libraries Qt needs
-# (its X11 plugin and OpenGL), which are not bundled. Installing a newer package updates it; settings,
+# a menu entry and the icon, in the hicolor icon theme (GNOME looks there
+# before /usr/share/pixmaps, and dpkg's triggers refresh the icon cache).
+# Depends lists the system libraries Qt needs (its X11 plugin and OpenGL),
+# which are not bundled. Installing a newer package updates it; settings,
 # session and registry live in the user's home folder and are kept.
 # Run from the project folder after 'pyinstaller --clean --noconfirm aulari.spec':
 #   packaging/make_deb.sh 0.8.1 Aulari-v0.8.1-linux-amd64.deb
@@ -20,11 +22,15 @@ staging="$(mktemp -d)"
 trap 'rm -rf "$staging"' EXIT
 chmod 755 "$staging"
 mkdir -p "$staging/DEBIAN" "$staging/opt" "$staging/usr/bin" \
-    "$staging/usr/share/applications" "$staging/usr/share/pixmaps"
+    "$staging/usr/share/applications"
 cp -a dist/Aulari "$staging/opt/aulari"
 ln -s /opt/aulari/Aulari "$staging/usr/bin/aulari"
 cp packaging/linux/aulari.desktop "$staging/usr/share/applications/aulari.desktop"
-cp packaging/aulari-logo-1024.png "$staging/usr/share/pixmaps/aulari.png"
+for icon_size in 48 128 256 512; do
+    folder="$staging/usr/share/icons/hicolor/${icon_size}x${icon_size}/apps"
+    mkdir -p "$folder"
+    cp "packaging/linux/icons/aulari-$icon_size.png" "$folder/aulari.png"
+done
 size="$(du -sk "$staging" | cut -f1)"
 cat > "$staging/DEBIAN/control" <<CONTROL
 Package: aulari

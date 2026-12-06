@@ -193,6 +193,7 @@ jobs:
           test -x /opt/aulari/Aulari
           test "$(readlink /usr/bin/aulari)" = /opt/aulari/Aulari
           desktop-file-validate /usr/share/applications/aulari.desktop
+          test -f /usr/share/icons/hicolor/256x256/apps/aulari.png
           sha256sum "$deb" > "$deb.sha256"
           echo "DEB=$deb" >> "$GITHUB_ENV"
       - uses: actions/attest-build-provenance@v4

@@ -8,7 +8,9 @@ down with area averaging on premultiplied alpha (no dark fringes on the
 transparent edges) and writes:
 - src/aulari/assets/aulari.ico, for Windows: its images are stored as PNG,
   which Windows Vista and later understand;
-- packaging/aulari.icns, for the macOS app bundle: 16 to 1024 px, also as PNG.
+- packaging/aulari.icns, for the macOS app bundle: 16 to 1024 px, also as PNG;
+- packaging/linux/icons/aulari-<size>.png, which the Debian package installs in
+  the hicolor icon theme (/usr/share/icons/hicolor/<size>x<size>/apps/aulari.png).
 """
 
 import struct
@@ -24,6 +26,9 @@ ICNS_TARGET = ROOT / "packaging" / "aulari.icns"
 # Sizes the .icns needs on top of the .ico ones; they are scaled from the full logo.
 ICNS_LARGE_SIZES = (512, 1024)
 # (type, pixel size) of each .icns image; "@2x" types reuse the double size.
+# Sizes of the Linux icon theme; GNOME and KDE pick the closest one.
+LINUX_ICON_DIR = ROOT / "packaging" / "linux" / "icons"
+LINUX_SIZES = (48, 128, 256, 512)
 ICNS_ENTRIES = (
     (b"icp4", 16),
     (b"icp5", 32),
@@ -288,7 +293,7 @@ def build_icns(pngs: dict[int, bytes]) -> bytes:
 
 
 def main() -> None:
-    """Read the logo, build every size and write the .ico and the .icns.
+    """Read the logo, build every size and write the .ico, the .icns and the Linux icons.
 
     Raises: OSError or ValueError if the logo cannot be read or is not square.
     """
@@ -312,6 +317,11 @@ def main() -> None:
     with ICNS_TARGET.open("wb") as icns_file:
         icns_file.write(build_icns(pngs))
     print(f"Wrote {ICNS_TARGET.relative_to(ROOT)} (16 to 1024 px)")
+    LINUX_ICON_DIR.mkdir(parents=True, exist_ok=True)
+    for size in LINUX_SIZES:
+        (LINUX_ICON_DIR / f"aulari-{size}.png").write_bytes(pngs[size])
+    sizes_text = ", ".join(str(size) for size in LINUX_SIZES)
+    print(f"Wrote {LINUX_ICON_DIR.relative_to(ROOT)} ({sizes_text} px)")
 
 
 if __name__ == "__main__":
