@@ -41,6 +41,8 @@ class RowTextTests(unittest.TestCase):
         self.assertEqual(summary.grade_rows([CourseGrade(1, "SO", "7,25")]), [("SO", "7,25")])
         items = [GradeItem("P1", "8,50", "0–10", "85,00 %")]
         self.assertEqual(summary.item_rows(items), [("P1", "8,50", "0–10", "85,00 %")])
+        total = GradeItem("", "7,25", "0–10", "72,50 %", is_course_total=True)
+        self.assertEqual(summary.item_rows([total])[0][0], text("grade_course_total"))
 
     def test_summary_mentions_announcements(self) -> None:
         """New announcements, or a check error, appear in the sync summary."""

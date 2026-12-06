@@ -128,7 +128,7 @@ class FakeClient:
                             {
                                 "itemname": "P1",
                                 "gradeformatted": "8,50",
-                                "rangeformatted": "0–10",
+                                "rangeformatted": "0&ndash;10",
                                 "percentageformatted": "85,00 %",
                             },
                             {"itemname": None, "itemtype": "course", "gradeformatted": ""},
@@ -702,7 +702,8 @@ class ExtrasTests(AppTestCase):
         self.assertEqual(
             (items[0].name, items[0].grade, items[0].percentage), ("P1", "8,50", "85,00 %")
         )
-        self.assertEqual((items[1].name, items[1].grade), ("course", "—"))
+        self.assertEqual(items[0].grade_range, "0–10")  # the HTML entity is decoded
+        self.assertEqual((items[1].grade, items[1].is_course_total), ("—", True))
 
 
 class WindowPagesTests(AppTestCase):

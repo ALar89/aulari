@@ -70,11 +70,16 @@ class GradeItem:
     grade: str
     grade_range: str
     percentage: str
+    is_course_total: bool = False  # the course total, which has no name in Moodle
 
 
 def _text(value: object) -> str:
-    """Return a displayable value, or a dash when it is empty."""
-    result = str(value).strip() if value is not None else ""
+    """Return a displayable value, or a dash when it is empty.
+
+    Moodle formats some values as HTML ('0,00&ndash;10,00'): entities are
+    decoded and tags removed.
+    """
+    result = plain_text(str(value)) if value is not None else ""
     if not result:
         result = NO_VALUE
     return result
@@ -265,13 +270,21 @@ def grade_items(client: MoodleClient, course_id: int, user_id: int) -> list[Grad
     )
     users = data.get("usergrades", [])
     items = users[0].get("gradeitems", []) if users else []
-    result = [
-        GradeItem(
-            _text(item.get("itemname") or item.get("itemtype")),
-            _text(item.get("gradeformatted")),
-            _text(item.get("rangeformatted")),
-            _text(item.get("percentageformatted")),
-        )
-        for item in items
-    ]
+    result = [_grade_item(item) for item in items]
+    return result
+
+
+def _grade_item(item: dict) -> GradeItem:
+    """Return one line of the grade report from a Moodle grade item."""
+    is_total = item.get("itemtype") == "course"
+    name = item.get("itemname")
+    if not name and not is_total:
+        name = item.get("itemtype")
+    result = GradeItem(
+        _text(name),
+        _text(item.get("gradeformatted")),
+        _text(item.get("rangeformatted")),
+        _text(item.get("percentageformatted")),
+        is_total,
+    )
     return result

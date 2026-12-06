@@ -153,9 +153,17 @@ def grade_rows(grades: list[CourseGrade]) -> list[tuple[str, ...]]:
     return result
 
 
+def item_name(item: GradeItem) -> str:
+    """Return the name of a grade item; the course total gets 'Course total'."""
+    result = item.name
+    if item.is_course_total:
+        result = text("grade_course_total")
+    return result
+
+
 def item_rows(items: list[GradeItem]) -> list[tuple[str, ...]]:
     """Return the grade items table rows (RF18)."""
-    result = [(item.name, item.grade, item.grade_range, item.percentage) for item in items]
+    result = [(item_name(item), item.grade, item.grade_range, item.percentage) for item in items]
     return result
 
 
