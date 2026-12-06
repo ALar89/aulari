@@ -1,10 +1,13 @@
 # Build a test copy of Aulari.app in a .dmg from any branch, on GitHub (never
 # on a personal computer, design section 11), to try it on a Mac before a
-# release (D14). Started by hand: Actions > Mac test build > Run workflow.
+# release (D14). It runs on every push to a macos-* branch, and by hand
+# (Actions > Mac test build > Run workflow) once this file is on main.
 # The .dmg is kept as a download of the run for 7 days; nothing is published.
 name: Mac test build
 
 on:
+  push:
+    branches: ["macos-*"]
   workflow_dispatch:
 
 permissions:
