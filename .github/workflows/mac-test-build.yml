@@ -1,0 +1,39 @@
+# Build a test copy of Aulari.app in a .dmg from any branch, on GitHub (never
+# on a personal computer, design section 11), to try it on a Mac before a
+# release (D14). Started by hand: Actions > Mac test build > Run workflow.
+# The .dmg is kept as a download of the run for 7 days; nothing is published.
+name: Mac test build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install pinned dependencies (hashes required)
+        run: |
+          python -m pip install --require-hashes -r requirements-dev.txt
+          python -m pip install --no-deps -e .
+      - name: Tests
+        run: python -m unittest discover -s tests
+      - name: Build the app
+        run: pyinstaller --clean --noconfirm aulari.spec
+      - name: Package
+        run: |
+          test "$(uname -m)" = arm64
+          dmg="Aulari-test-${GITHUB_SHA::7}-macos-arm64.dmg"
+          packaging/make_dmg.sh "$dmg"
+          echo "DMG=$dmg" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aulari-mac-test
+          path: ${{ env.DMG }}
+          retention-days: 7
