@@ -39,7 +39,7 @@ try:
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox
 
-    from aulari.qt import dialogs, main_window, run, theme
+    from aulari.qt import dialogs, language, main_window, run, theme
     from aulari.qt.badge import GoldBadge
     from aulari.qt.dialogs import SyncSummaryDialog
     from aulari.qt.main_window import MIN_WIDTH, SECTION_KEYS, MainWindow
@@ -918,6 +918,32 @@ class MainWindowTests(unittest.TestCase):
         self.assertFalse(self.window.sidebar.logout_button.isEnabled())
         self.window.worker.busy_changed.emit(False)
         self.assertTrue(self.window.sidebar.logout_button.isEnabled())
+
+
+@unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")
+class SystemLanguageTests(unittest.TestCase):
+    """qt/language.py: macOS asks Qt; other systems keep the locale."""
+
+    def test_macos_uses_the_languages_of_system_settings(self) -> None:
+        """A Mac in Spanish gives 'es' even without LANG; no language gives English."""
+        cases = {("es-ES", "en-US"): "es", ("ca-ES",): "ca", (): "en"}
+        for languages, expected in cases.items():
+            with (
+                mock.patch("aulari.qt.language.sys.platform", "darwin"),
+                mock.patch("aulari.qt.language.QLocale") as qlocale,
+            ):
+                qlocale.system.return_value.uiLanguages.return_value = list(languages)
+                self.assertEqual(language.system_language(), expected, languages)
+
+    def test_other_systems_keep_the_locale(self) -> None:
+        """On Windows and Linux Qt is not asked."""
+        with (
+            mock.patch("aulari.qt.language.sys.platform", "win32"),
+            mock.patch("aulari.qt.language.QLocale") as qlocale,
+            mock.patch("aulari.qt.language.detect_language", return_value="ca"),
+        ):
+            self.assertEqual(language.system_language(), "ca")
+        qlocale.system.assert_not_called()
 
 
 @unittest.skipUnless(QT_AVAILABLE, "PySide6 is not installed")
