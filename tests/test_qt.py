@@ -178,18 +178,17 @@ class ThemeTests(unittest.TestCase):
         self.assertIn("color: #000000", style)
 
     def test_widgets_follow_a_theme_change(self) -> None:
-        """Badge, buttons and the section lists (Fusion) take the colours of the new scheme.
+        """Badge, buttons and the section lists take the colours of the new scheme.
 
         The offscreen platform does not change its scheme, so the change is
         simulated: the scheme reads as dark and its signal is sent.
         """
         app = QApplication.instance()
-        with mock.patch("aulari.qt.sidebar.needs_section_style", return_value=True):
-            badge = GoldBadge("x")
-            button = PrimaryButton("y")
-            sections = SectionList(["a", "b"])
-            with mock.patch.object(theme, "is_dark", return_value=True):
-                app.styleHints().colorSchemeChanged.emit(Qt.ColorScheme.Dark)
+        badge = GoldBadge("x")
+        button = PrimaryButton("y")
+        sections = SectionList(["a", "b"])
+        with mock.patch.object(theme, "is_dark", return_value=True):
+            app.styleHints().colorSchemeChanged.emit(Qt.ColorScheme.Dark)
         dark = theme.colors_for(dark=True)
         self.assertIn(dark["gold"], badge.styleSheet())
         self.assertIn(dark["accent"], sections.styleSheet())

@@ -30,8 +30,8 @@ SIDEBAR_WIDTH = 236
 LOGO_SIZE = 22
 MARGIN = 12
 NAME_POINT_SIZE_STEP = 2
-FUSION = "fusion"
-ROW_PADDING = 6  # pixels around a section name (Fusion only)
+ROW_PADDING = 10  # pixels left and right of a section name
+ROW_HEIGHT = 32  # pixels of a section row
 SELECTED_ALPHA_LIGHT = 0.12  # opacity of the accent behind the selected section
 SELECTED_ALPHA_DARK = 0.20
 # Text keys of the main sections, in sidebar order (design.md section 15.2).
@@ -59,28 +59,26 @@ def campus_name(site_url: str) -> str:
 
 
 def section_style(colors: dict[str, str], dark: bool, text_color: str) -> str:
-    """Return the style sheet of the section lists for styles without their own look.
+    """Return the style sheet of the section lists, the same in every style.
 
-    Fusion draws the rows without padding and the selected one as a full
-    highlight bar; this gives them room and a soft accent background instead.
-    The text colour is set too: a widget with a style sheet keeps the colours
-    it had when the sheet was set.
+    Without it each style draws them its own way: Fusion with no padding and
+    a full highlight bar, macOS with tight rows and the system's bright
+    selection, Windows 11 inside a square box. This gives them a see-through
+    background, rows of one height with rounded corners and a soft accent
+    selection. The text colour is set too: a widget with a style sheet keeps
+    the colours it had when the sheet was set.
     """
     alpha = SELECTED_ALPHA_DARK if dark else SELECTED_ALPHA_LIGHT
     accent = QColor(colors["accent"])
-    selected = f"rgba({accent.red()}, {accent.green()}, {accent.blue()}, {alpha})"
+    rgb = f"{accent.red()}, {accent.green()}, {accent.blue()}"
     result = (
         "QListWidget { background: transparent; border: none; outline: 0; }"
-        f"QListWidget::item {{ padding: {ROW_PADDING}px; border-radius: 6px;"
-        f" color: {text_color}; }}"
-        f"QListWidget::item:selected {{ background: {selected}; color: {colors['accent']}; }}"
+        f"QListWidget::item {{ height: {ROW_HEIGHT}px; padding: 0 {ROW_PADDING}px;"
+        f" border: none; border-radius: 6px; color: {text_color}; }}"
+        f"QListWidget::item:hover {{ background: rgba({rgb}, {alpha / 2}); }}"
+        f"QListWidget::item:selected {{ background: rgba({rgb}, {alpha});"
+        f" color: {colors['accent']}; }}"
     )
-    return result
-
-
-def needs_section_style() -> bool:
-    """Return True if the style in use is Fusion (Linux), which needs section_style()."""
-    result = QApplication.instance().style().name().lower() == FUSION
     return result
 
 
@@ -98,12 +96,11 @@ class SectionList(QListWidget):
         theme.on_scheme_change(self._scheme_changed)
 
     def _apply_style(self) -> None:
-        """Give the rows room and a soft selection when the style draws neither."""
+        """Set the style sheet of section_style() in the colours of the current scheme."""
         app = QApplication.instance()
-        if needs_section_style():
-            dark = theme.is_dark(app)
-            text_color = app.palette().color(QPalette.ColorRole.WindowText).name()
-            self.setStyleSheet(section_style(theme.colors_for(dark), dark, text_color))
+        dark = theme.is_dark(app)
+        text_color = app.palette().color(QPalette.ColorRole.WindowText).name()
+        self.setStyleSheet(section_style(theme.colors_for(dark), dark, text_color))
 
     def _scheme_changed(self, _scheme: Qt.ColorScheme) -> None:
         """Take the colours of the new scheme."""
