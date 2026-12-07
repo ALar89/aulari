@@ -32,8 +32,9 @@ MARGIN = 12
 NAME_POINT_SIZE_STEP = 2
 ROW_PADDING = 10  # pixels left and right of a section name
 ROW_HEIGHT = 32  # pixels of a section row
-SELECTED_ALPHA_LIGHT = 0.12  # opacity of the accent behind the selected section
-SELECTED_ALPHA_DARK = 0.20
+SELECTED_ALPHA_LIGHT = 0.06  # opacity of the text colour behind the selected section
+SELECTED_ALPHA_DARK = 0.08
+BAR_WIDTH = 3  # pixels of the accent bar of the selected section
 BOX_RADIUS = 8  # pixels of the rounded corners of the box around the sections
 BOX_PADDING = 2  # pixels between that box and the rows
 # Windows 11 draws the rows itself (a soft selection with an accent bar).
@@ -74,24 +75,26 @@ def box_style() -> str:
     return result
 
 
-def section_style(colors: dict[str, str], dark: bool, text_color: str) -> str:
+def section_style(dark: bool, text_color: str, accent: str) -> str:
     """Return the style sheet of the section lists for styles without a good look.
 
     Fusion draws the rows with no padding and a full highlight bar, and
-    macOS tight rows with the system's bright selection. This gives them
-    the rounded box, rows of one height with rounded corners and a soft
-    accent selection. The text colour is set too: a widget with a style
-    sheet keeps the colours it had when the sheet was set.
+    macOS tight rows with the system's bright selection. This draws them as
+    Windows 11 does: the rounded box, rows of one height with rounded
+    corners, the selected one on a soft grey with an accent bar on its left.
+    The text colour is set too: a widget with a style sheet keeps the
+    colours it had when the sheet was set.
     """
     alpha = SELECTED_ALPHA_DARK if dark else SELECTED_ALPHA_LIGHT
-    accent = QColor(colors["accent"])
-    rgb = f"{accent.red()}, {accent.green()}, {accent.blue()}"
+    text = QColor(text_color)
+    rgb = f"{text.red()}, {text.green()}, {text.blue()}"
     result = (
         box_style() + f"QListWidget::item {{ height: {ROW_HEIGHT}px; padding: 0 {ROW_PADDING}px;"
-        f" border: none; border-radius: 6px; color: {text_color}; }}"
+        f" border: none; border-left: {BAR_WIDTH}px solid transparent; border-radius: 6px;"
+        f" color: {text_color}; }}"
         f"QListWidget::item:hover {{ background: rgba({rgb}, {alpha / 2}); }}"
         f"QListWidget::item:selected {{ background: rgba({rgb}, {alpha});"
-        f" color: {colors['accent']}; }}"
+        f" border-left: {BAR_WIDTH}px solid {accent}; color: {text_color}; }}"
     )
     return result
 
@@ -117,7 +120,8 @@ class SectionList(QListWidget):
         else:
             dark = theme.is_dark(app)
             text_color = app.palette().color(QPalette.ColorRole.WindowText).name()
-            self.setStyleSheet(section_style(theme.colors_for(dark), dark, text_color))
+            accent = theme.colors_for(dark)["accent"]
+            self.setStyleSheet(section_style(dark, text_color, accent))
 
     def _scheme_changed(self, _scheme: Qt.ColorScheme) -> None:
         """Take the colours of the new scheme."""

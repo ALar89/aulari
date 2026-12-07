@@ -171,10 +171,10 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(app.palette().color(QPalette.ColorRole.Highlight).name().upper(), expected)
 
     def test_section_style_uses_the_accent(self) -> None:
-        """The selected section gets the accent text on a see-through accent background."""
-        style = section_style(theme.colors_for(dark=False), dark=False, text_color="#000000")
-        self.assertIn("color: #1F3A8A", style)
-        self.assertIn("rgba(31, 58, 138, 0.12)", style)
+        """The selected section gets an accent bar on a soft grey of the text colour."""
+        style = section_style(dark=False, text_color="#000000", accent="#1F3A8A")
+        self.assertIn("border-left: 3px solid #1F3A8A", style)
+        self.assertIn("rgba(0, 0, 0, 0.06)", style)
         self.assertIn("color: #000000", style)
 
     def test_widgets_follow_a_theme_change(self) -> None:
