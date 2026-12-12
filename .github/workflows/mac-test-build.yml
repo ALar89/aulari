@@ -44,7 +44,7 @@ jobs:
           dmg="Aulari-test-${GITHUB_SHA::7}-macos-${{ matrix.arch }}.dmg"
           packaging/make_dmg.sh "$dmg"
           echo "DMG=$dmg" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Aulari-mac-test-${{ matrix.arch }}
           path: ${{ env.DMG }}
